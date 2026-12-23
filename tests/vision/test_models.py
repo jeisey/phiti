@@ -7,7 +7,7 @@ import cv2
 import numpy as np
 import pytest
 
-from pipeline.vision import clip, embed, taxonomy
+from pipeline.vision import clip, embed, probe, taxonomy
 from pipeline.vision.scan import Analyzer, pack_vec, unpack_vec
 
 # ------------------------------------------------------------------ taxonomy
@@ -17,7 +17,7 @@ def test_taxonomy_is_well_formed():
     ids = [t.id for t in taxonomy.THEMES]
     assert len(ids) == len(set(ids)) <= 24 and {t.group for t in taxonomy.THEMES} == {"style", "surface", "content"}
     assert taxonomy.manifest_themes()[0] == {"id": "tag", "label": "Tag", "group": "style"}
-    assert taxonomy.theme_mask({"th": {"tag": 0.9, "brick": 0.2, "animal": 0.5}}) == 1 | 1 << ids.index("animal")
+    assert taxonomy.theme_mask({"th": {"tag": 0.9, "brick": 0.2, "fence": 0.5}}) == 1 | 1 << ids.index("fence")
     assert taxonomy.theme_mask({}) == 0
 
 
@@ -35,24 +35,41 @@ def unit(x):
     return x / np.linalg.norm(x, axis=-1, keepdims=True)
 
 
-def test_scoring_finds_the_matching_prompt_and_stays_quiet_on_neutral():
+def test_a_theme_is_quiet_until_it_has_been_taught():
     prompts = taxonomy.prompt_list()
-    # Orthogonal-ish text vectors with CLIP's usual large shared component.
-    rng = np.random.default_rng(0)
-    text = unit(rng.normal(size=(len(prompts), 512)) * 0.3 + 1.0)
-    s = taxonomy.Scorer(text)
+    text = unit(np.random.default_rng(0).normal(size=(len(prompts), 512)) * 0.3 + 1.0)
     at = {p: i for i, p in enumerate(prompts)}
-    for t in taxonomy.THEMES:
-        img = unit(np.mean([text[at[p]] for p in t.prompts], 0))[None]
-        th, q = s.rows(img)[0]
-        assert max((k for k in th if taxonomy.THEMES[[x.id for x in taxonomy.THEMES].index(k)].group == t.group), key=th.get) == t.id
-        assert 0 <= q <= 1 and all(0 <= v <= 1 for v in th.values())
-    for g, ps in taxonomy.NEUTRAL.items():
-        p = s.theme_probs(text[[at[x] for x in ps]])
-        cols = [i for i, t in enumerate(taxonomy.THEMES) if t.group == g]
-        assert p[:, cols].max() < 0.5
+    img = text[[at[taxonomy.THEMES[0].prompts[0]]]]
+    assert taxonomy.Scorer(text, {}).rows(img)[0][0] == {}
+    toward = np.append(img[0] * 10, -9.0)  # yes for vectors within about 0.9 of this one
+    assert taxonomy.Scorer(text, {"tag": toward}).rows(img)[0][0] == {"tag": 0.95}
+    s = taxonomy.Scorer(text, {})
     good, bad = (text[[at[taxonomy.QUALITY[k][0][0]]]] for k in ("piece", "blank"))
     assert s.interest(good)[0] > s.interest(bad)[0]
+
+
+def test_teaching_finds_the_line_and_is_measured_on_photos_it_did_not_see(tmp_path):
+    rng = np.random.default_rng(1)
+    common, brick = unit(rng.normal(size=512)), unit(rng.normal(size=512))
+    yes = np.arange(200) % 4 == 0
+    x = unit(common + 0.25 * yes[:, None] * brick + 0.02 * rng.normal(size=(200, 512)))
+    rows = [{"k": str(i), "y": {"brick": int(y), **({"gate": 1} if i < 3 else {})}, "e": pack_vec(v)} for i, (y, v) in enumerate(zip(yes, x, strict=True))]
+    labels = tmp_path / "labels.jsonl"
+    labels.write_text("\n".join(json.dumps(r) for r in rows))
+    weights, report = probe.train({"brick": unit(brick + 0.5 * unit(rng.normal(size=512))), "gate": common}, labels)
+    assert list(weights) == ["brick"]  # three examples of a gate teach nothing
+    assert report[0]["yes"] == 50 and report[0]["ap"] > 0.95 and report[0]["right"] >= 0.9 * report[0]["shown"]
+    probe.save(weights, tmp_path / "w.npz")
+    w = probe.load(tmp_path / "w.npz")["brick"]
+    fresh = unit(common + 0.25 * yes[:, None] * brick + 0.02 * rng.normal(size=(200, 512)))
+    assert ((fresh @ w[:-1] + w[-1] > 0) == yes).mean() > 0.95
+
+
+def test_the_shipped_rules_come_from_the_shipped_labels():
+    taught, ids = probe.load(), {t.id for t in taxonomy.THEMES}
+    asked = {t for line in probe.LABELS.read_text().splitlines() for t in json.loads(line)["y"]}
+    assert set(taught) == asked == ids - set(taxonomy.WORDS)
+    assert all(w.shape == (513,) and np.isfinite(w).all() for w in taught.values())
 
 
 # ------------------------------------------------------------------ embedding backend on a stub

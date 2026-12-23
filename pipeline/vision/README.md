@@ -132,10 +132,28 @@ downloaded once from huggingface.co, and its commit and checksums are then pinne
 `models.lock.json`. Without it, scans still read names and simply leave themes out; those photos are
 revisited when the model is available.
 
-CLIP over-fires on some prompts. After the first big scan run `python -m pipeline.vision.embed report`,
-adjust `bias` or `threshold` in `taxonomy.py`, then `python -m pipeline.vision.embed rescore <folder of
-shard files>`, which takes minutes and needs no photos. Shard files are kept as workflow artifacts for
-90 days for this reason. Theme order is the bit order on the site: append, never reorder.
+The model ranks photos by theme well but does not know where "yes" starts, so each theme is taught from
+418 photos labelled by hand (`theme_labels.jsonl`, `probe.py`). How each does on photos kept out of the
+teaching:
+
+| theme | says yes | and is right | | theme | says yes | and is right |
+|---|---|---|---|---|---|---|
+| Tag | 126 | 112 | | Fence | 15 | 10 |
+| Pole / sign | 27 | 25 | | Door | 12 | 9 |
+| Mailbox / utility box | 25 | 22 | | Roll-down gate | 14 | 8 |
+| Bridge / overpass | 27 | 23 | | Concrete / stone | 50 | 38 |
+| Ground | 10 | 10 | | Brick wall | 53 | 28 |
+| Vehicle | 6 | 6 | | Throw-up | 27 | 18 |
+| Window | 20 | 15 | | Sticker / poster | 15 | 12 |
+| | | | | Piece / mural | 3 | 3 |
+
+For the rare themes the labelled photos include the model's best guesses, not only random ones. Brick is
+the weak one. Political and Memorial come from the painted words instead of the picture. Hearts, skulls,
+crowns, animals and faces were tried and dropped: the best guesses were parked cars and door handles.
+
+To improve a theme, add lines to `theme_labels.jsonl`, run `python -m pipeline.vision.embed teach`, then
+`python -m pipeline.vision.embed rescore <folder of shard files>`, which takes minutes and needs no
+photos. Shard files are kept as workflow artifacts for 90 days for this reason. Theme order is the bit order on the site: append, never reorder.
 
 ## Cost
 

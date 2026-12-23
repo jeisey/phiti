@@ -24,6 +24,7 @@ import csv
 import json
 import math
 import re
+import statistics
 import sys
 from collections import Counter, defaultdict
 from collections.abc import Iterable
@@ -57,7 +58,8 @@ class Params:
     min_alt_len: int = 4  # a three-letter runner-up says very little
     min_alt_share: float = 0.08
     hit_floor: float = 0.5
-    painted: float = 0.5  # reads that look more like print than paint are signage, whatever they say
+    plain_print: float = 0.2  # lettering that looks this little like paint is signage, whatever it says
+    painted: float = 0.5  # in between, one read can go either way; a name has to look painted on average
 
 
 P = Params()
@@ -151,7 +153,7 @@ class Occ:
     on_sign: bool  # next to, but not on, a line of signage
     n_words: int  # words on the same line
     alt: bool = False  # not the winning reading of this paint, one of the runners-up
-    painted: bool = False  # the image model looked at the lettering and says it is not print
+    paint: float | None = None  # how painted the lettering looks, if the image model has looked
 
 
 def street_words(requests: Iterable[Request]) -> frozenset[str]:
@@ -182,6 +184,12 @@ def _near(a: list[float], b: list[float]) -> bool:
     return gap_y < 1.5 * max(ha, hb) and gap_x < 1.0 * max(ha, hb)
 
 
+def _is_sign(r: dict, p: Params) -> bool:
+    """Is this read a sign? Something redacted (a phone number, address or plate) makes it one."""
+    shop = any(canon(w) in SIGN for w in words(r["t"]))
+    return MARK in r["t"] or (r["g"] < (p.painted if shop else p.plain_print) if "g" in r else shop)
+
+
 def occurrences(row: dict, p: Params = P) -> dict[str, Occ]:
     """Candidate names in one photo: best occurrence per canonical spelling."""
     if row.get("st") != "ok":
@@ -190,12 +198,7 @@ def occurrences(row: dict, p: Params = P) -> dict[str, Occ]:
     signs, rest = [], []
     for r in row.get("reads", ()):
         r = {**r, "t": redact(r["t"])}  # already done by the scanner; repeated so newer rules reach old scans
-        # Print is a sign. Where nobody looked, or a phone number, address or plate was cut out, words decide.
-        sign = r["g"] < p.painted if "g" in r else any(canon(w) in SIGN for w in words(r["t"]))
-        if sign or MARK in r["t"]:
-            signs.append(r)
-        else:
-            rest.append(r)
+        (signs if _is_sign(r, p) else rest).append(r)
     out: dict[str, Occ] = {}
     for r in rest:
         if r["c"] < p.min_read_conf:
@@ -206,7 +209,7 @@ def occurrences(row: dict, p: Params = P) -> dict[str, Occ]:
             if not p.min_len <= len(t) <= p.max_len or not usable(text, t):
                 continue
             if t not in out or out[t].conf < r["c"]:
-                out[t] = Occ(row["k"], text, r["c"], box, on_sign, len(words(r["t"])), painted="g" in r)
+                out[t] = Occ(row["k"], text, r["c"], box, on_sign, len(words(r["t"])), paint=r.get("g"))
     return out
 
 
@@ -217,7 +220,7 @@ def runners_up(row: dict, p: Params = P) -> dict[str, Occ]:
     out: dict[str, Occ] = {}
     for r in row.get("reads", ()):
         n_words = len(words(r["t"]))
-        if n_words > 2 or MARK in r["t"] or (r["g"] < p.painted if "g" in r else any(canon(w) in SIGN for w in words(r["t"]))):
+        if n_words > 2 or _is_sign(r, p):
             continue
         weak = [[r["t"], r["c"]]] if r["c"] < p.min_read_conf else []  # the views hardly agreed on this one
         for text, share in [*weak, *r.get("a", ())]:
@@ -274,6 +277,7 @@ class Evidence:
     place_share: float = 0.0
     sign_share: float = 0.0
     phrase_share: float = 0.0
+    paint: float = 1.0  # how painted it looks, in the middle one of its sightings
     conf: float = 0.0
     chance: float = 0.0  # sightings expected from OCR noise alone
     flukes: float = 0.0  # strings this likely that luck alone would show this often (NoiseModel.flukes)
@@ -335,6 +339,7 @@ def weigh(occ: dict[str, Occ], owner: dict[str, Request], ph: dict[str, str], p:
         photos=n, places=len(per_place), days=len({owner[s[0]].at[:10] for s in sight}),
         place_share=max(per_place.values()) / n, sign_share=sum(o.on_sign for o in first) / n,
         phrase_share=sum(o.n_words >= 3 for o in first) / n, conf=sum(o.conf for o in first) / n, sightings=sight,
+        paint=statistics.median([o.paint for o in first if o.paint is not None] or [1.0]),
     )  # fmt: skip
 
 
@@ -480,10 +485,10 @@ def fold_compounds(photos: dict[str, dict[str, Occ]], p: Params) -> dict[str, st
                 (ax, ay, aw, ah), (bx, by, bw, bh) = x.box, y.box
                 left, top = min(ax, bx), min(ay, by)
                 box = [left, top, round(max(ax + aw, bx + bw) - left, 4), round(max(ay + ah, by + bh) - top, 4)]
-                occ[t] = Occ(k, f"{x.raw} {y.raw}", max(x.conf, y.conf), box, x.on_sign and y.on_sign, 1, painted=x.painted)
+                occ[t] = Occ(k, f"{x.raw} {y.raw}", max(x.conf, y.conf), box, x.on_sign and y.on_sign, 1, paint=None if x.paint is None or y.paint is None else (x.paint + y.paint) / 2)
             elif x or y:
                 o = x or y
-                occ[t] = Occ(k, f"{a} {b}", 0.8 * o.conf, o.box, o.on_sign, o.n_words, painted=o.painted)
+                occ[t] = Occ(k, f"{a} {b}", 0.8 * o.conf, o.box, o.on_sign, o.n_words, paint=o.paint)
         names[t] = f"{a} {b}"
     return names
 
@@ -514,7 +519,7 @@ def attribute(rows: dict[str, dict], owner: dict[str, Request], streets: frozens
     noise = NoiseModel({t: e.photos for t, e in ev.items()})
     trusted = set(alias.values()) | set(ov.rename)  # a person has vouched for these names
     # A shop word can be a writer's name if it is mostly seen painted, but like a street it has to prove itself.
-    soft = streets | {t for t, o in by_name.items() if t in SIGN and all(x.painted for x in o.values())}
+    soft = streets | {t for t, o in by_name.items() if t in SIGN and all(x.paint is not None for x in o.values())}
     soft -= trusted
     never = (COMMON | (SIGN - soft)) - trusted
 
@@ -660,6 +665,8 @@ def _refuse(t: str, e: Evidence, own: Evidence, soft: bool, trusted: bool, p: Pa
         return "mostly at one address"
     if e.sign_share > 0.5:
         return "sits with signage"
+    if e.paint < p.painted:
+        return "looks printed"
     if e.phrase_share > p.max_phrase_ratio:
         return "part of longer text"
     if soft and (e.photos < p.street_photos or e.places < p.street_places):

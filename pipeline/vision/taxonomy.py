@@ -1,17 +1,14 @@
-"""What a photo shows: themes and an interest score, from CLIP image/text similarity.
+"""What a photo shows: themes and an interest score, from CLIP image vectors.
 
-Each theme has a few prompts; their text embeddings are averaged. A theme's score is a softmax
-against the prompts it could be confused with, never a raw cosine (raw CLIP cosines for unrelated
-prompts all sit around 0.2 and are not comparable between prompts):
-
-* style, surface: one softmax per group, including a neutral class that is not reported;
-* content: each theme on its own against the neutral class, since a photo can show several.
-
-`bias` shifts a theme's logit. CLIP over-fires on some prompts; after the first real scan, look at
-`python -m pipeline.vision.embed report` and set biases there rather than rewriting prompts blind.
+Raw CLIP similarities say which of two photos looks more like "a brick wall", not whether either is one.
+So a theme read off the picture is shown only once it has been taught where to say yes, from photos
+labelled by hand (probe.py). Its prompts are the starting point for that.
 
 Political and memorial graffiti look like any other: only the words tell. Those two come from what was
 read (`WORDS`), not from the picture.
+
+Hearts, skulls, crowns, animals and faces were tried and dropped: on real photos the model's best
+guesses were parked cars and door handles.
 
 The ORDER of THEMES is the bit order of the site's theme mask: append, never reorder.
 """
@@ -23,10 +20,13 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from . import probe
 from .safety import canon, words
 
 LOGIT_SCALE = 100.0  # CLIP's trained temperature
 STORE_MIN = 0.10  # scores below this are left out of the scan row
+SHOW = 0.5  # shown on the site at or above this
+SHARPNESS = 3.0  # how fast a theme's score moves away from 0.5 on either side of its cut
 
 
 @dataclass(frozen=True)
@@ -35,8 +35,6 @@ class Theme:
     label: str
     group: str
     prompts: tuple[str, ...]
-    bias: float = 0.0
-    threshold: float = 0.5  # shown on the site at or above this
 
 
 THEMES: tuple[Theme, ...] = (
@@ -56,9 +54,6 @@ THEMES: tuple[Theme, ...] = (
         "stickers stuck on a pole or sign",
         "a wheatpaste poster or paper flyer glued to a wall",
         "a sticker slap with writing on it")),
-    Theme("stencil", "Stencil", "style", (
-        "a stencil graffiti, an image sprayed through a cut-out stencil",
-        "a small stenciled spray paint design")),
     # -- surface
     Theme("brick", "Brick wall", "surface", ("graffiti on a red brick wall", "a photo of a brick wall")),
     Theme("concrete", "Concrete / stone", "surface", ("graffiti on a gray concrete wall", "graffiti on a stone or stucco wall")),
@@ -72,20 +67,9 @@ THEMES: tuple[Theme, ...] = (
     Theme("vehicle", "Vehicle", "surface", ("graffiti on a truck or van", "graffiti on a train car or a trailer")),
     Theme("ground", "Ground", "surface", ("graffiti on the sidewalk", "spray paint on the ground, street or steps")),
     # -- content
-    Theme("face", "Face / character", "content", ("a painted cartoon character or face", "a drawing of a face on a wall")),
-    Theme("heart", "Heart", "content", ("a heart shape drawn on a wall", "a painted love heart")),
-    Theme("skull", "Skull", "content", ("a drawing of a skull on a wall", "a painted skull and bones")),
-    Theme("crown", "Crown", "content", ("a crown symbol drawn above a graffiti tag", "a drawing of a crown")),
-    Theme("animal", "Animal", "content", ("a painting of an animal on a wall", "a drawing of a bird, cat or dog in graffiti")),
-    Theme("political", "Political", "content", ("a political slogan spray painted on a wall", "protest graffiti with a political message", "an anarchy symbol spray painted on a wall")),
-    Theme("memorial", "Memorial", "content", ("rest in peace memorial graffiti", "R.I.P. written on a wall with a name and dates")),
+    Theme("political", "Political", "content", ()),
+    Theme("memorial", "Memorial", "content", ()),
 )  # fmt: skip
-
-NEUTRAL: dict[str, tuple[str, ...]] = {
-    "style": ("a clean wall with no graffiti", "a photo of a street or a building", "a blurry photo of nothing in particular", "a freshly painted blank surface"),
-    "surface": ("a photo", "a close-up photo of writing", "a photo of a street", "a dark blurry photo"),
-    "content": ("a graffiti tag of plain letters", "a photo of a wall", "scribbled illegible writing on a wall", "a photo of a street"),
-}  # fmt: skip
 
 # Interest: 0 = nothing to look at, 1 = worth a click.
 QUALITY: dict[str, tuple[tuple[str, ...], float]] = {
@@ -112,8 +96,6 @@ def prompt_list() -> list[str]:
     seen: dict[str, None] = {}
     for t in THEMES:
         seen.update(dict.fromkeys(t.prompts))
-    for ps in NEUTRAL.values():
-        seen.update(dict.fromkeys(ps))
     for ps, _ in QUALITY.values():
         seen.update(dict.fromkeys(ps))
     seen.update(dict.fromkeys(PAINTED + PRINTED))
@@ -148,7 +130,7 @@ def from_words(reads: list[dict]) -> set[str]:
 def themes_of(row: dict) -> set[str]:
     """Themes confident enough to show for a scan row."""
     th = row.get("th") or {}
-    return {t.id for t in THEMES if t.id not in WORDS and th.get(t.id, 0.0) >= t.threshold} | from_words(row.get("reads") or [])
+    return {t.id for t in THEMES if t.id not in WORDS and th.get(t.id, 0.0) >= SHOW} | from_words(row.get("reads") or [])
 
 
 def theme_mask(row: dict) -> int:
@@ -164,34 +146,37 @@ def _softmax(z: np.ndarray) -> np.ndarray:
 
 
 class Scorer:
-    """Scores L2-normalised image vectors against the text vectors of `prompt_list()`."""
+    """Scores L2-normalised image vectors, given the text vectors of `prompt_list()`."""
 
-    def __init__(self, text_vecs: np.ndarray):
+    def __init__(self, text_vecs: np.ndarray, taught: dict[str, np.ndarray] | None = None):
         vec = dict(zip(prompt_list(), text_vecs, strict=True))
 
         def mean(ps):
             v = np.mean([vec[p] for p in ps], 0)
             return v / max(1e-9, float(np.linalg.norm(v)))
 
-        self.theme = np.stack([mean(t.prompts) for t in THEMES])
-        self.bias = np.array([t.bias for t in THEMES])
-        self.neutral = {g: np.stack([vec[p] for p in ps]) for g, ps in NEUTRAL.items()}
+        self.prompt = {t.id: mean(t.prompts) for t in THEMES if t.prompts}
+        self.taught = probe.load() if taught is None else taught
         self.quality = np.stack([mean(ps) for ps, _ in QUALITY.values()])
         self.weights = np.array([w for _, w in QUALITY.values()])
         self.lettering = np.stack([vec[p] for p in PAINTED + PRINTED])
 
+    def priors(self) -> dict[str, np.ndarray]:
+        """What sets each theme apart from the others of its group, as far as the text model knows."""
+        out = {}
+        for t in THEMES:
+            others = [self.prompt[o.id] for o in THEMES if o.group == t.group and o.id != t.id and o.prompts]
+            if t.prompts and others:
+                v = self.prompt[t.id] - np.mean(others, 0)
+                out[t.id] = v / np.linalg.norm(v)
+        return out
+
     def theme_probs(self, x: np.ndarray) -> np.ndarray:
-        """(n, dim) unit vectors -> (n, len(THEMES)) probabilities."""
+        """(n, dim) unit vectors -> (n, len(THEMES)); 0.5 is the line. A theme nobody has taught stays 0."""
         out = np.zeros((len(x), len(THEMES)))
-        z = LOGIT_SCALE * x @ self.theme.T + self.bias
-        for g in ("style", "surface"):
-            cols = [i for i, t in enumerate(THEMES) if t.group == g]
-            nz = LOGIT_SCALE * x @ self.neutral[g].T
-            out[:, cols] = _softmax(np.concatenate([z[:, cols], nz], 1))[:, : len(cols)]
-        nz = LOGIT_SCALE * x @ self.neutral["content"].T
         for i, t in enumerate(THEMES):
-            if t.group == "content":
-                out[:, i] = _softmax(np.concatenate([z[:, [i]], nz], 1))[:, 0]
+            if (w := self.taught.get(t.id)) is not None:
+                out[:, i] = 1 / (1 + np.exp(-SHARPNESS * (x @ w[:-1] + w[-1])))
         return out
 
     def interest(self, x: np.ndarray) -> np.ndarray:

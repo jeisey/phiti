@@ -5,8 +5,9 @@ unit length and stored as int8: 9 MB for the whole city instead of 200 MB. The p
 once, on the first scan with at least MIN_FIT vectors, and then frozen in data/vision/projection.npz,
 so vectors from different weeks stay comparable.
 
-    python -m pipeline.vision.embed report                 # how often each theme fires, for tuning biases
-    python -m pipeline.vision.embed rescore .scan/         # new prompts/biases, no photos needed
+    python -m pipeline.vision.embed report                 # how often each theme fires
+    python -m pipeline.vision.embed teach                  # teach the themes from theme_labels.jsonl
+    python -m pipeline.vision.embed rescore .scan/         # apply that to photos scanned before, no photos needed
     python -m pipeline.vision.embed check .scan/           # how faithful the 96-d vectors are
 """
 
@@ -148,6 +149,18 @@ def rescore(paths: list[Path]) -> None:
     print(json.dumps({"rescored": len(keys)}))
 
 
+def teach() -> None:
+    """Teach the themes from theme_labels.jsonl. Counts are for photos held out of the fitting."""
+    from . import probe
+    from .clip import ensure_model, text_vectors
+    from .taxonomy import Scorer
+
+    weights, report = probe.train(Scorer(text_vectors(ensure_model()), {}).priors())
+    probe.save(weights)
+    for r in report:
+        print(f"  {r['theme']:9} {r['labelled']:4} labelled, {r['yes']:3} yes   ap {r['ap']:.2f}   says yes {r['shown']:3} times, right {r['right']:3}")
+
+
 def check(paths: list[Path], sample: int = 2000) -> None:
     raw = _raw(paths)
     keys = sorted(raw)[:sample]
@@ -164,10 +177,10 @@ def check(paths: list[Path], sample: int = 2000) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("what", choices=("report", "rescore", "check"))
+    ap.add_argument("what", choices=("report", "rescore", "check", "teach"))
     ap.add_argument("shards", type=Path, nargs="*")
     a = ap.parse_args()
-    {"report": lambda: report(), "rescore": lambda: rescore(a.shards), "check": lambda: check(a.shards)}[a.what]()
+    {"report": lambda: report(), "rescore": lambda: rescore(a.shards), "check": lambda: check(a.shards), "teach": lambda: teach()}[a.what]()
 
 
 if __name__ == "__main__":

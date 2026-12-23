@@ -275,6 +275,19 @@ def test_print_is_never_a_writer_and_a_painted_shop_word_may_be_one(city, photo)
     assert list(marked("LOVE", 40, 0.99)) == []
 
 
+def test_neat_lettering_counts_when_the_name_looks_painted_on_the_whole(city, photo):
+    def seen(*looks):
+        rows, owner = wall(city, photo, [("REZO", len(looks))])
+        for r, g in zip(rows.values(), looks, strict=True):
+            r["reads"][0]["g"] = g
+        return attribute(rows, owner)
+
+    w = names(seen(0.9, 0.8, 0.7, 0.6, 0.4, 0.3, 0.1))
+    assert len(w["REZO"].hits) == 6  # the last one is plainly a sign
+    res = seen(0.9, 0.6, 0.45, 0.4, 0.3, 0.3, 0.25)
+    assert not res.writers and res.rejected["REZO"][0] == "looks printed"
+
+
 def test_a_name_on_two_lines_is_one_writer(city, photo):
     owner = city(9)
     rows = {}
