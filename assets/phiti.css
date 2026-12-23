@@ -87,7 +87,6 @@ button { cursor: pointer; }
 .playhead { fill: var(--red); }
 
 #filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px var(--gut) 10px; transition: margin-top .28s ease; }
-#filters .spacer { flex: 1; }
 .chip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 18px; background: var(--wall); font-size: 15px; font-weight: 500; white-space: nowrap; max-width: 280px; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .chip .ic { width: 16px; height: 16px; }
 .chip:hover { border-color: var(--ink); }
@@ -99,6 +98,7 @@ button { cursor: pointer; }
 .chip.toggle input { accent-color: var(--red); width: 16px; height: 16px; margin: 0; }
 select.chip { appearance: none; -webkit-appearance: none; padding-right: 12px; }
 select.chip option { background: var(--wall); color: var(--ink); }
+#filters .end { display: inline-flex; align-items: center; gap: 10px; margin-left: auto; }
 .tally { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #top.fold #timeline { height: 12px; opacity: .9; }
 #top.fold #filters { display: none; }
@@ -199,7 +199,8 @@ a.sticker:hover { transform: rotate(0) scale(1.02); }
 .life .axis { stroke: var(--ink); stroke-width: 2; }
 .life .tick, .tick { font: 500 12px var(--sans); fill: var(--ink-2); }
 .dot { fill: var(--ink); stroke: var(--wall); stroke-width: 2; cursor: pointer; }
-.dot.open, .dot.now { fill: var(--red); }
+.dot.open, .dot.now, .col .now { fill: var(--red); }
+.col { cursor: pointer; fill: var(--ink); }
 
 .bars { display: grid; gap: 3px; }
 .bars a { display: grid; grid-template-columns: minmax(0, 10.5em) minmax(0, 1fr) 3.4em; gap: 10px; align-items: center; min-height: 28px; text-decoration: none; }
@@ -334,7 +335,7 @@ body[data-view=map] #view { padding: 0; }
   #nav a { flex: 1; text-align: center; padding: 11px 2px; font-size: 14px; }
   #timeline, #timeline svg { height: 58px; }
   #filters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } #filters::-webkit-scrollbar { display: none; }
-  #filters > * { flex: none; } #filters .spacer { display: none; } #filters .tally { order: -1; }
+  #filters > * { flex: none; } #filters .end { order: -1; margin: 0; }
   .search input { font-size: 16px; }
   .lede { grid-template-columns: 1fr; }
   .profile { grid-template-columns: minmax(0, 1fr); } .profile .wide { grid-column: auto; }

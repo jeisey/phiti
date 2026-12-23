@@ -1,7 +1,7 @@
 // What sits at the head of the wall: the opening statement, or a profile of the writer,
 // neighborhood or address being looked at.
 import { db, st, res, loadHoods, median, hoodName, linkTo, go, rowsAtAddress } from './store.js';
-import { h, s, num, plural, dateShort, street, lasted, showTip, hideTip, pct, fitted } from './ui.js';
+import { h, s, num, plural, dateShort, street, lasted, monthLabel, showTip, hideTip, pct, fitted } from './ui.js';
 import { writerBySlug } from './filters.js';
 
 export function intro() {
@@ -94,6 +94,7 @@ function wallProfile(at) {
 /** Every report at one address on a single line: gone up, painted out, gone up again. */
 export const wallLife = (rows, current) => fitted((w) => lifeLine(rows, current, w));
 function lifeLine(rows, current, W) {
+  if (rows.length > 40) return lifeColumns(rows, current, W); // too many dots to tell apart
   const H = 54, M = db.months, x = (r) => 6 + ((db.t[r] / 43829) / M) * (W - 12); // 43829 = mean minutes per month
   const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'life', role: 'img', 'aria-label': `${rows.length} reports between ${dateShort(db.t[rows[0]])} and ${dateShort(db.t[rows.at(-1)])}` },
     s('line', { x1: 0, x2: W, y1: 20, y2: 20, class: 'axis' }));
@@ -104,6 +105,27 @@ function lifeLine(rows, current, W) {
     dot.addEventListener('pointerleave', hideTip);
     dot.addEventListener('click', () => go({ p: db.id[r] }));
     svg.append(dot);
+  }
+  return svg;
+}
+
+/** The same story for walls hit constantly: reports per month as columns. */
+function lifeColumns(rows, current, W) {
+  const H = 96, B = 74, M = db.months, slot = (W - 12) / M, x = (m) => 6 + m * slot;
+  const by = new Map();
+  for (const r of rows) (by.get(db.mo[r]) || by.set(db.mo[r], []).get(db.mo[r])).push(r);
+  const max = Math.max(...[...by.values()].map((v) => v.length));
+  const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'life', role: 'img', 'aria-label': `${rows.length} reports, at most ${max} in one month` },
+    s('line', { x1: 0, x2: W, y1: B, y2: B, class: 'axis' }));
+  for (let y = 2015; (y - 2014) * 12 < M; y += W < 500 ? 3 : 2) svg.append(s('text', { x: x((y - 2014) * 12), y: H - 6, class: 'tick' }, y));
+  for (const [m, v] of by) {
+    const hh = Math.max(4, (v.length / max) * (B - 8)), w = Math.max(3, slot - 2);
+    const g = s('g', { class: 'col' }, s('rect', { x: x(m) - 2, y: 0, width: Math.max(slot, 8), height: B, fill: 'transparent' }),
+      s('rect', { x: x(m), y: B - hh, width: w, height: hh, rx: Math.min(2, w / 2), class: v.includes(current) ? 'now' : '' }));
+    g.addEventListener('pointerenter', (e) => showTip(e.clientX, e.clientY, h('strong', null, monthLabel(m)), plural(v.length, 'report')));
+    g.addEventListener('pointerleave', hideTip);
+    g.addEventListener('click', () => go({ p: db.id[v[0]] }));
+    svg.append(g);
   }
   return svg;
 }

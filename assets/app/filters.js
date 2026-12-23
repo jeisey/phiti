@@ -37,9 +37,7 @@ function render() {
     c.scanned > 0 && h('label', { class: 'chip toggle' },
       h('input', { type: 'checkbox', checked: st.junk, onchange: (e) => go({ junk: e.target.checked }) }), 'Hide junk'),
     hasFilters() && h('button', { class: 'link', type: 'button', onclick: () => go(CLEAR) }, 'Clear all'),
-    h('span', { class: 'spacer' }),
-    h('output', { class: 'tally' }, tally()),
-    (st.view === 'wall') && sortSelect(),
+    h('span', { class: 'end' }, h('output', { class: 'tally' }, tally()), st.view === 'wall' && sortSelect()),
   ];
   // Keep focus on the same control across re-renders.
   const label = document.activeElement?.dataset?.label;
