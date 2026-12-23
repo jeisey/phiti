@@ -1,6 +1,6 @@
 // Browser smoke test for the static site. Serves the repo, stubs every outside request (photos,
 // map tiles) and walks the main flows on desktop and phone sizes.
-//   node tests/site/smoke.mjs [path/to/site-data]
+//   node tests/site/smoke.mjs [path/to/site-data] [part of a test's name]
 import { createRequire } from 'node:module';
 import http from 'node:http';
 import fs from 'node:fs/promises';
@@ -26,6 +26,7 @@ const hasWriters = (man.coverage?.attributed || 0) > 0;
 const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 let failed = 0;
 async function run(name, opts, fn) {
+  if (process.argv[3] && !name.includes(process.argv[3])) return;
   const ctx = await browser.newContext(opts), page = await ctx.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|ERR_/.test(m.text())) errors.push(m.text()); });
@@ -106,7 +107,7 @@ await Promise.all([
   }),
   run('a filter picked with Enter closes its menu, and starts at the top', desktop, async (p) => {
     await open(p);
-    await p.evaluate(() => scrollTo(0, 30000)); await p.waitForTimeout(200);
+    await p.evaluate(() => scrollTo(0, 30000)); await p.waitForSelector('.fold', { state: 'attached' });
     await p.evaluate(() => scrollTo(0, 29000)); // scrolling up brings the filters back
     await p.getByRole('button', { name: 'Where' }).click();
     await p.locator('.menu input').fill('fish'); await p.keyboard.press('Enter');
@@ -214,7 +215,7 @@ await Promise.all([
     await p.locator('.podium a.sticker').first().click();
     await p.waitForSelector('.profile.writer .meters');
     assert(await tally(p) > 0, 'a ranked writer has photos');
-    await p.goBack(); await p.waitForSelector('.board');
+    await p.goBack(); await p.waitForSelector('.podium');
     const hoods = await p.locator('.board .c4').evaluateAll((els) => els.slice(1).map((e) => +e.textContent));
     const list = JSON.parse(await fs.readFile(path.join(DATA, 'writers.json'), 'utf8')).writers;
     if (list.some((w) => w.hoods.length === 8 && w.n > 200)) assert(Math.max(...hoods) > 8, 'neighborhoods are counted, not capped at the list of eight');

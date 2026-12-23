@@ -48,12 +48,15 @@ is often second.
 
 **Crediting.** A word is credited to a writer only if it
 
-1. is not signage, a brand, an everyday word, a slur, a phone number or a plate. LOVE is on more walls
+1. looks painted. Signs are read far better than graffiti, so the image model looks at each piece of
+   lettering and says painted or printed: 96% of 536 lines of known signage are called printed. In
+   doubt, the middle one of all sightings of a name decides;
+2. is not a brand, an everyday word, a slur, a phone number or a plate. LOVE is on more walls
    than any writer, so no count can clear a dictionary word; `rename` in overrides.csv can;
-2. shows up in at least 3 different photos, at 3 places, on 2 days, with repeats of one photo counted
+3. shows up in at least 3 different photos, at 3 places, on 2 days, with repeats of one photo counted
    once. A word that is also a Philadelphia street needs 8 photos at 6 places, mostly off that street;
-3. moves around: if more than half the sightings are at one address, it is that address's sign;
-4. shows up more often than OCR noise would produce it. Scribble yields the same few strings over and
+4. moves around: if more than half the sightings are at one address, it is that address's sign;
+5. shows up more often than OCR noise would produce it. Scribble yields the same few strings over and
    over, so a letter-pair model of all reads estimates how often each string turns up by luck. The bar
    rises with the number of photos: three sightings mean something in 1,000 photos, little in 100,000.
 
@@ -67,10 +70,21 @@ is, nearby signage and nearby hits. 0.75 and up shows as "read", 0.5 to 0.75 as 
 
 ## How good is it?
 
-**On real photos: not measured yet.** Everything below comes from drawn pictures (`tests/vision/synth.py`:
-marker and spray fonts, warped and distressed, on brick, block and shutters). They are useful for comparing
-settings. They are not a forecast: real handstyles are harder than any font. Label 100 real photos
-with the commands under [Fixing mistakes](#fixing-mistakes) before quoting a number to anyone.
+**On real photos.** 100 photos spread over all years and areas were labelled by hand. In 23 of them a
+person can read a name for certain, 34 names in all. The scanner reads
+
+| | of 34 names |
+|---|---|
+| exactly right, first reading | 26% |
+| same, counting runners-up | 32% |
+| right, give or take look-alike letters | 38% |
+
+So most tags are missed, and a writer's count is a floor, not a total. Credits are the safer half: a name
+has to come back at several places before it counts. In the first 2,100 photos of the full scan that
+gave 4 writers with 17 credits, and all 17 are right.
+
+**On drawn pictures.** Everything below comes from `tests/vision/synth.py` (marker and spray fonts, warped
+and distressed, on brick, block and shutters). It is useful for comparing settings, not as a forecast.
 
 Two **synthetic** cities of 1,600 photos, scanned end to end. The rules were tuned on A; B was scanned
 afterwards with new names.
@@ -101,7 +115,8 @@ found, plus 18 to 25 misspelt or noise names, so expect some junk writers in the
 | 960 + 512 | 10 | 38.5% | 45.8% | 60.1% | 1619 |
 
 Clear lettering reads at 63%, wild lettering at 21%. None of 82 blank or scribbled walls produced a
-name. If real photos hold many small tags, try `--scales 960,512`.
+name. On the 100 real photos, `--scales 960,512` read 44% instead of 38% within tolerance, but took 1.75
+times as long and mostly found more signs, so the default stays.
 
 ## Fixing mistakes
 

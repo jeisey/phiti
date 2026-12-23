@@ -51,7 +51,9 @@ pip install -r pipeline/requirements.txt
 python -m pipeline all
 ```
 
-Add `--full` to re-pull the city's whole history instead of only what changed.
+Add `--full` to re-pull the city's whole history instead of only what changed. The run checks the data before it builds the site and stops if something is wrong, for example if the city has published nothing for weeks. `python -m pipeline all --allow-stale` builds anyway.
+
+Only requests with a photo are kept. From March to November 2026 the city published almost none, in any 311 category, so those months are nearly empty here although people kept reporting graffiti.
 
 ## About the writer names
 
@@ -62,5 +64,5 @@ Software reads the names, so some are wrong and many tags are not readable at al
 * Design and development: Jesse and Daniel, from a Friday-night mini-hackathon.
 * Records and photos: [Philly311](https://www.opendataphilly.org/datasets/311-service-and-information-requests/) via OpenDataPhilly.
 * Neighborhood boundaries: Abaca Labs, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
-* Map: [MapLibre GL JS](https://maplibre.org/) with CARTO and OpenStreetMap tiles.
+* Map: [MapLibre GL JS](https://maplibre.org/) with [OpenStreetMap](https://www.openstreetmap.org/copyright) tiles.
 * Type: Six Caps, Sedgwick Ave Display and Public Sans, all under the SIL Open Font License.
