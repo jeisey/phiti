@@ -25,7 +25,7 @@ from PIL import Image, ImageDraw, ImageFont
 from .imaging import BadImage, decode
 from .scan import UA, Fetcher
 from .store import VISION, load_scan
-from .taxonomy import THEMES
+from .taxonomy import THEMES, themes_of
 
 CELL, PHOTO_H, TEXT_H = 420, 330, 74
 
@@ -73,8 +73,8 @@ def cell(n: int, key: str, data: bytes | None, row: dict | None, credits: list[t
         d.text((6, y + 16), who[:46], fill="lime" if credits else (150, 150, 155), font=big)
         reads = "  ".join(f"{r['t']}:{r['c']:.2f}" for r in (row or {}).get("reads", ()))
         d.text((6, y + 36), ("read " + reads)[:64], fill="yellow", font=small)
-        th = (row or {}).get("th") or {}
-        tags = [t.id for t in THEMES if th.get(t.id, 0) >= t.threshold]
+        shown = themes_of(row or {})
+        tags = [t.id for t in THEMES if t.id in shown]
         d.text((6, y + 54), f"q {row['q']:.2f}  {' '.join(tags)}"[:64] if row and "q" in row else "", fill=(170, 200, 255), font=small)
     return im
 

@@ -116,7 +116,7 @@ def _raw(paths: list[Path]) -> dict[str, np.ndarray]:
 
 
 def report() -> None:
-    from .taxonomy import THEMES
+    from .taxonomy import THEMES, themes_of
 
     rows = [r for r in load_scan().values() if "th" in r]
     if not rows:
@@ -124,7 +124,7 @@ def report() -> None:
         return
     hits: Counter = Counter()
     for r in rows:
-        hits.update(t.id for t in THEMES if r["th"].get(t.id, 0) >= t.threshold)
+        hits.update(themes_of(r))
     print(f"{len(rows)} photos with themes")
     for t in THEMES:
         print(f"  {t.group:8} {t.id:10} {hits[t.id]:7}  {hits[t.id] / len(rows):6.1%}")

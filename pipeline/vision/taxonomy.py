@@ -10,6 +10,9 @@ prompts all sit around 0.2 and are not comparable between prompts):
 `bias` shifts a theme's logit. CLIP over-fires on some prompts; after the first real scan, look at
 `python -m pipeline.vision.embed report` and set biases there rather than rewriting prompts blind.
 
+Political and memorial graffiti look like any other: only the words tell. Those two come from what was
+read (`WORDS`), not from the picture.
+
 The ORDER of THEMES is the bit order of the site's theme mask: append, never reorder.
 """
 
@@ -19,6 +22,8 @@ import hashlib
 from dataclasses import dataclass
 
 import numpy as np
+
+from .safety import canon, words
 
 LOGIT_SCALE = 100.0  # CLIP's trained temperature
 STORE_MIN = 0.10  # scores below this are left out of the scan row
@@ -92,6 +97,12 @@ QUALITY: dict[str, tuple[tuple[str, ...], float]] = {
     "bad_photo": (("a very blurry out of focus photo", "a dark underexposed photo", "a screenshot of a document or map"), 0.0),
 }
 
+# Is this piece of lettering painted by hand, or printed on a sign? Asked of the cut-out around each read.
+PAINTED = ("graffiti letters spray painted on a surface", "a graffiti tag in marker", "handwritten scrawl on a wall", "graffiti lettering",
+           "a name scribbled with a paint marker")  # fmt: skip
+PRINTED = ("printed text on a sign", "a printed store sign", "a street sign with printed letters", "a printed label or sticker",
+           "typeset text on a poster", "a logo with printed letters", "a license plate")  # fmt: skip
+
 assert len(THEMES) <= 24
 assert len({t.id for t in THEMES}) == len(THEMES)
 
@@ -105,6 +116,7 @@ def prompt_list() -> list[str]:
         seen.update(dict.fromkeys(ps))
     for ps, _ in QUALITY.values():
         seen.update(dict.fromkeys(ps))
+    seen.update(dict.fromkeys(PAINTED + PRINTED))
     return list(seen)
 
 
@@ -116,10 +128,33 @@ def manifest_themes() -> list[dict]:
     return [{"id": t.id, "label": t.label, "group": t.group} for t in THEMES]
 
 
-def theme_mask(th: dict[str, float] | None) -> int:
-    """Bit i set when THEMES[i] is confident enough to show."""
-    th = th or {}
-    return sum(1 << i for i, t in enumerate(THEMES) if th.get(t.id, 0.0) >= t.threshold)
+WORDS = {
+    "political": frozenset(map(canon, """ACAB BLM ANTIFA FASCISM FASCIST FASCISTS RACISM RACIST RACISTS NAZI NAZIS CAPITALISM CAPITALIST SOCIALISM
+        COMMUNISM ANARCHY COLONIALISM IMPERIALISM GENOCIDE INTIFADA ZIONISM ZIONIST ZIONISTS PALESTINE GAZA ISRAEL IDF UKRAINE MAGA TRUMP BIDEN
+        OBAMA KAMALA KRASNER EVICTION EVICTIONS LANDLORD LANDLORDS GENTRIFICATION GENTRIFIERS DEFUND ABOLISH COPS POLICE REVOLUTION
+        REVOLT RESIST SOLIDARITY PATRIARCHY FEMINIST FEMINISM ABORTION""".split())),
+    "memorial": frozenset({canon("RIP")}),
+}  # fmt: skip
+
+
+def from_words(reads: list[dict]) -> set[str]:
+    """Themes that the painted words give away. A campaign poster or a police sign is not graffiti."""
+    said = {canon(w) for r in reads if r["c"] >= 0.6 and r.get("g", 0) >= 0.5 for w in words(r["t"])}
+    text = " ".join(r["t"].upper() for r in reads if r.get("g", 0) >= 0.5)
+    out = {theme for theme, vocabulary in WORDS.items() if said & vocabulary}
+    return out | {"memorial"} if "REST IN PEACE" in text else out
+
+
+def themes_of(row: dict) -> set[str]:
+    """Themes confident enough to show for a scan row."""
+    th = row.get("th") or {}
+    return {t.id for t in THEMES if t.id not in WORDS and th.get(t.id, 0.0) >= t.threshold} | from_words(row.get("reads") or [])
+
+
+def theme_mask(row: dict) -> int:
+    """Bit i set when THEMES[i] is shown."""
+    shown = themes_of(row)
+    return sum(1 << i for i, t in enumerate(THEMES) if t.id in shown)
 
 
 def _softmax(z: np.ndarray) -> np.ndarray:
@@ -143,6 +178,7 @@ class Scorer:
         self.neutral = {g: np.stack([vec[p] for p in ps]) for g, ps in NEUTRAL.items()}
         self.quality = np.stack([mean(ps) for ps, _ in QUALITY.values()])
         self.weights = np.array([w for _, w in QUALITY.values()])
+        self.lettering = np.stack([vec[p] for p in PAINTED + PRINTED])
 
     def theme_probs(self, x: np.ndarray) -> np.ndarray:
         """(n, dim) unit vectors -> (n, len(THEMES)) probabilities."""
@@ -161,6 +197,10 @@ class Scorer:
     def interest(self, x: np.ndarray) -> np.ndarray:
         # Softer temperature than the themes: this is a ranking, so avoid saturating at the class weights.
         return _softmax(0.5 * LOGIT_SCALE * x @ self.quality.T) @ self.weights
+
+    def painted(self, x: np.ndarray) -> np.ndarray:
+        """0 = printed, 1 = painted, for cut-outs of lettering."""
+        return _softmax(LOGIT_SCALE * x @ self.lettering.T)[:, : len(PAINTED)].sum(1)
 
     def rows(self, x: np.ndarray) -> list[tuple[dict[str, float], float]]:
         """Contract-shaped (th, q) per image."""

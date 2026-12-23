@@ -254,3 +254,41 @@ def test_output_matches_the_contract(city, photo):
         for k, c, b in w["hits"]:
             assert k in owner and 0.5 <= c <= 1 and all(0 <= v <= 1 for v in b) and b[2] > 0 and b[3] > 0
     assert to_json(attribute(rows, owner), now="x") == to_json(attribute(dict(reversed(rows.items())), owner), now="x")
+
+
+# ------------------------------------------------------------------ paint and print
+
+
+def test_print_is_never_a_writer_and_a_painted_shop_word_may_be_one(city, photo):
+    def marked(text, n, g):
+        rows, owner = wall(city, photo, [(text, n)])
+        for r in rows.values():
+            for x in r["reads"]:
+                x["g"] = g
+        return names(attribute(rows, owner))
+
+    assert list(marked("MASSAGE", 30, 0.08)) == []  # not in any word list, but plainly a sign
+    assert list(marked("REZO", 6, 0.93)) == ["REZO"]
+    assert "CASH" in SIGN and list(marked("CASH", 5, 0.95)) == []  # painted, but too few to be sure
+    assert list(marked("CASH", 12, 0.95)) == ["CASH"]
+    assert "CASH" not in marked("CASH", 12, 0.2)
+    assert list(marked("LOVE", 40, 0.99)) == []
+
+
+def test_a_name_on_two_lines_is_one_writer(city, photo):
+    owner = city(9)
+    rows = {}
+    for i, k in enumerate(owner):
+        a, b = {"t": "PRAZE", "c": 0.95, "b": [0.2, 0.30, 0.3, 0.1], "g": 0.9}, {"t": "DOBLIN", "c": 0.95, "b": [0.2, 0.42, 0.35, 0.1], "g": 0.9}
+        rows[k] = {**photo(k, "X"), "reads": [b, a] if i < 7 else [b]}  # twice the first word was not read
+    w = names(attribute(rows, owner))
+    assert list(w) == ["PRAZE DOBLIN"] and len(w["PRAZE DOBLIN"].hits) == 9
+    whole = max(w["PRAZE DOBLIN"].hits, key=lambda h: h[2][3])[2]
+    assert whole[1] == 0.3 and whole[3] == pytest.approx(0.22)  # the box covers both lines
+
+
+def test_two_writers_who_share_some_walls_stay_two(city, photo):
+    owner = city(12)
+    left, right = {"t": "REZO", "c": 0.95, "b": [0.1, 0.3, 0.2, 0.1], "g": 0.9}, {"t": "KAVEX", "c": 0.95, "b": [0.32, 0.3, 0.2, 0.1], "g": 0.9}
+    rows = {k: {**photo(k, "X"), "reads": [left, right] if i < 4 else [left if i % 2 else right]} for i, k in enumerate(owner)}
+    assert sorted(names(attribute(rows, owner))) == ["KAVEX", "REZO"]

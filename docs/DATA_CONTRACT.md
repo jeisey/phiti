@@ -64,7 +64,8 @@ request), sorted by `k`. Append/replace only: a key is re-scanned only when `mv`
 interest ("not junk"). `th`/`q` are absent if the image model was not available for that run.
 
 Optional keys, which consumers may ignore: a read may carry `"a":[["OTHER READING",0.31],…]`, the
-runners-up when several readings of the same lettering disagreed; `gone` and `error` rows may carry
+runners-up when several readings of the same lettering disagreed, and `"g":0.93`, how much its lettering
+looks painted (1) rather than printed (0), when the image model was available; `gone` and `error` rows may carry
 `er` (cause) and `error` rows `tr` (tries so far).
 
 These files are public too, so personal data and slurs (§5) are cut from `t` and `a` at scan time.

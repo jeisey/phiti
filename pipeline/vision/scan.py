@@ -143,7 +143,18 @@ class Analyzer:
             vecs = self.clip.encode(images)
             for i, (th, q), v in zip(at, self.scorer.rows(vecs), vecs, strict=True):
                 rows[i].update(th=th, q=q, e=pack_vec(v))
+            self._painted_or_printed([(img, r) for i, img in zip(at, images, strict=True) for r in rows[i]["reads"]])
         return rows
+
+    def _painted_or_printed(self, reads: list[tuple[np.ndarray, dict]], step: int = 8) -> None:
+        """Shop signs are read far better than graffiti, so each read is marked as one or the other."""
+        from .imaging import cut_out
+
+        crops = [(r, c) for img, r in reads if sum(ch.isalpha() for ch in r["t"]) >= 2 and (c := cut_out(img, r["b"])) is not None]
+        for lo in range(0, len(crops), step):
+            part = crops[lo : lo + step]
+            for (r, _), g in zip(part, self.scorer.painted(self.clip.encode([c for _, c in part])), strict=True):
+                r["g"] = round(float(g), 2)
 
 
 def clean_reads(reads: list[dict]) -> list[dict]:

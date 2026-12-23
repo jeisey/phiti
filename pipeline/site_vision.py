@@ -77,15 +77,20 @@ class VisionData:
             "photos": len(keys),
             "scanned": sum(r["st"] == "ok" for r in rows),
             "gone": sum(r["st"] == "gone" for r in rows),
-            "readable": sum(bool(r.get("reads")) for r in rows),
+            "readable": sum(bool(self.lettering(r)) for r in rows),
             "attributed": len(attributed),
         }
 
     # ----------------------------------------------------------------------------- per-year shards
 
+    @staticmethod
+    def lettering(scan_row: dict) -> list[dict]:
+        """The reads worth showing: painted, not printed, and more than a guess."""
+        return [r for r in scan_row.get("reads", []) if r.get("g", 1) >= 0.5 and r["c"] >= 0.4]
+
     def words_read(self, scan_row: dict) -> str:
         """The words read off a photo, without anything that must not be shown or searched for."""
-        toks = safety.scrub(" ".join(x["t"] for x in scan_row.get("reads", [])), reject=self.hidden).split()
+        toks = safety.scrub(" ".join(x["t"] for x in self.lettering(scan_row)), reject=self.hidden).split()
         # scrub() compares single words; a hidden name can also be spread over several ("N O P E").
         longest = max(map(len, self.hidden), default=0)
         i = 0
@@ -114,7 +119,7 @@ class VisionData:
             for writer, conf, box in hits.get(key, ()):
                 w += [i, writer, round(conf * 100)]
                 b += box
-            if mask := taxonomy.theme_mask(r.get("th")):
+            if mask := taxonomy.theme_mask(r):
                 k += [i, mask]
             text = self.words_read(r).lower()
             if text:

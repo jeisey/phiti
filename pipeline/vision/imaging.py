@@ -94,6 +94,15 @@ def _load_truncated(data: bytes, side: int) -> Image.Image:
     return im
 
 
+def cut_out(bgr: np.ndarray, box: list[float], margin: float = 0.35) -> np.ndarray | None:
+    """The part of the picture around a read, with some of the surface it is on."""
+    h, w = bgr.shape[:2]
+    x0, y0, x1, y1 = box[0] * w, box[1] * h, (box[0] + box[2]) * w, (box[1] + box[3]) * h
+    m = margin * min(x1 - x0, y1 - y0)
+    out = bgr[max(0, int(y0 - m)) : int(y1 + m), max(0, int(x0 - m)) : int(x1 + m)]
+    return out if min(out.shape[:2]) >= 8 else None
+
+
 def dhash(bgr: np.ndarray) -> str:
     """64-bit difference hash, 16 hex digits."""
     g = cv2.resize(cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY), (9, 8), interpolation=cv2.INTER_AREA)

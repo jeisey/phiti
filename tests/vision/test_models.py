@@ -17,8 +17,18 @@ def test_taxonomy_is_well_formed():
     ids = [t.id for t in taxonomy.THEMES]
     assert len(ids) == len(set(ids)) <= 24 and {t.group for t in taxonomy.THEMES} == {"style", "surface", "content"}
     assert taxonomy.manifest_themes()[0] == {"id": "tag", "label": "Tag", "group": "style"}
-    assert taxonomy.theme_mask({"tag": 0.9, "brick": 0.2, taxonomy.THEMES[-1].id: 0.5}) == 1 | 1 << len(ids) - 1
-    assert taxonomy.theme_mask(None) == taxonomy.theme_mask({}) == 0
+    assert taxonomy.theme_mask({"th": {"tag": 0.9, "brick": 0.2, "animal": 0.5}}) == 1 | 1 << ids.index("animal")
+    assert taxonomy.theme_mask({}) == 0
+
+
+def test_political_and_memorial_come_from_the_words():
+    def shown(text, g=0.9, c=0.9, th=None):
+        return taxonomy.themes_of({"th": th or {}, "reads": [{"t": text, "c": c, "g": g, "b": [0, 0, 1, 1]}]})
+
+    assert shown("FREE PALESTINE") == {"political"} == shown("A.C.A.B.")
+    assert shown("R.I.P. KADA") == {"memorial"} == shown("REST IN PEACE JO")
+    assert shown("POLICE PARKING", g=0.1) == set() == shown("REZO", th={"political": 0.99, "memorial": 0.99})
+    assert shown("TRIP") == set() == shown("RIP", c=0.3)
 
 
 def unit(x):

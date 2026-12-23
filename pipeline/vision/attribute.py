@@ -57,6 +57,7 @@ class Params:
     min_alt_len: int = 4  # a three-letter runner-up says very little
     min_alt_share: float = 0.08
     hit_floor: float = 0.5
+    painted: float = 0.5  # reads that look more like print than paint are signage, whatever they say
 
 
 P = Params()
@@ -150,6 +151,7 @@ class Occ:
     on_sign: bool  # next to, but not on, a line of signage
     n_words: int  # words on the same line
     alt: bool = False  # not the winning reading of this paint, one of the runners-up
+    painted: bool = False  # the image model looked at the lettering and says it is not print
 
 
 def street_words(requests: Iterable[Request]) -> frozenset[str]:
@@ -188,9 +190,8 @@ def occurrences(row: dict, p: Params = P) -> dict[str, Occ]:
     signs, rest = [], []
     for r in row.get("reads", ()):
         r = {**r, "t": redact(r["t"])}  # already done by the scanner; repeated so newer rules reach old scans
-        toks = [canon(w) for w in words(r["t"])]
-        sign = [t for t in toks if t in SIGN]
-        # Something was redacted here: a phone number, address or plate makes the line a sign too.
+        # Print is a sign. Where nobody looked, or a phone number, address or plate was cut out, words decide.
+        sign = r["g"] < p.painted if "g" in r else any(canon(w) in SIGN for w in words(r["t"]))
         if sign or MARK in r["t"]:
             signs.append(r)
         else:
@@ -199,13 +200,13 @@ def occurrences(row: dict, p: Params = P) -> dict[str, Occ]:
     for r in rest:
         if r["c"] < p.min_read_conf:
             continue
-        on_sign = any(_near(r["b"], s["b"]) for s in signs)
+        on_sign = "g" not in r and any(_near(r["b"], s["b"]) for s in signs)  # paint next to print is still paint
         for text, box in names_in_line(r["t"], r["b"], aspect):
             t = canon(text)
             if not p.min_len <= len(t) <= p.max_len or not usable(text, t):
                 continue
             if t not in out or out[t].conf < r["c"]:
-                out[t] = Occ(row["k"], text, r["c"], box, on_sign, len(words(r["t"])))
+                out[t] = Occ(row["k"], text, r["c"], box, on_sign, len(words(r["t"])), painted="g" in r)
     return out
 
 
@@ -216,7 +217,7 @@ def runners_up(row: dict, p: Params = P) -> dict[str, Occ]:
     out: dict[str, Occ] = {}
     for r in row.get("reads", ()):
         n_words = len(words(r["t"]))
-        if n_words > 2 or MARK in r["t"] or any(canon(w) in SIGN for w in words(r["t"])):
+        if n_words > 2 or MARK in r["t"] or (r["g"] < p.painted if "g" in r else any(canon(w) in SIGN for w in words(r["t"]))):
             continue
         weak = [[r["t"], r["c"]]] if r["c"] < p.min_read_conf else []  # the views hardly agreed on this one
         for text, share in [*weak, *r.get("a", ())]:
@@ -449,29 +450,40 @@ class Result:
     hidden: list[str] = field(default_factory=list)  # every spelling tied to a name a person rejected
 
 
-def fold_compounds(photos: dict[str, dict[str, Occ]], rows: dict[str, dict], p: Params) -> dict[str, str]:
-    """Names of two words (CORN BREAD) are one writer when the halves are nearly always seen together."""
+def _follows(a: Occ, b: Occ) -> bool:
+    """Is `b` the word after `a`: to its right on the same line, or on the line below?"""
+    (ax, ay, aw, ah), (bx, by, bw, bh) = a.box, b.box
+    if not _near(a.box, b.box):
+        return False
+    dx, dy = (bx + bw / 2) - (ax + aw / 2), (by + bh / 2) - (ay + ah / 2)
+    return dy > 0 if abs(dy) > 0.5 * max(ah, bh) else dx > 0
+
+
+def fold_compounds(photos: dict[str, dict[str, Occ]], p: Params) -> dict[str, str]:
+    """Names of two words (CORN BREAD) are one writer when the halves are nearly always seen together,
+    side by side or one above the other. A half seen alone, its partner unread, is that writer too."""
     single: Counter = Counter(t for occ in photos.values() for t in occ)
     pairs: Counter = Counter()
-    lines: dict[tuple[str, str], list[tuple[str, dict]]] = defaultdict(list)
-    for k, occ in photos.items():
-        for r in rows[k]["reads"]:
-            ws = words(r["t"])
-            if len(ws) == 2:
-                a, b = canon(ws[0]), canon(ws[1])
-                if a in occ and b in occ and a != b:
-                    pairs[a, b] += 1
-                    lines[a, b].append((k, r))
-    names = {}
-    for (a, b), n in pairs.items():
+    for occ in photos.values():
+        often = [(t, o) for t, o in occ.items() if single[t] >= p.min_photos]
+        pairs.update((a, b) for a, x in often for b, y in often if a != b and _follows(x, y))
+    names: dict[str, str] = {}
+    used: set[str] = set()
+    for (a, b), n in sorted(pairs.items(), key=lambda x: (-x[1], x[0])):
         t = a + b
-        if n < p.min_photos or n < 0.7 * max(single[a], single[b]) or len(t) > p.max_len + 6 or (a in COMMON and b in COMMON):
+        if n < p.min_photos or n < 0.6 * max(single[a], single[b]) or len(t) > p.max_len + 6 or (a in COMMON and b in COMMON) or used & {a, b}:
             continue
-        for k, r in lines[a, b]:
-            old = photos[k].pop(a, None)
-            photos[k].pop(b, None)
-            if old:
-                photos[k][t] = Occ(k, " ".join(w.strip(TRIM) for w in words(r["t"])), r["c"], r["b"], old.on_sign, 1)
+        used |= {a, b}
+        for k, occ in photos.items():
+            x, y = occ.pop(a, None), occ.pop(b, None)
+            if x and y:
+                (ax, ay, aw, ah), (bx, by, bw, bh) = x.box, y.box
+                left, top = min(ax, bx), min(ay, by)
+                box = [left, top, round(max(ax + aw, bx + bw) - left, 4), round(max(ay + ah, by + bh) - top, 4)]
+                occ[t] = Occ(k, f"{x.raw} {y.raw}", max(x.conf, y.conf), box, x.on_sign and y.on_sign, 1, painted=x.painted)
+            elif x or y:
+                o = x or y
+                occ[t] = Occ(k, f"{a} {b}", 0.8 * o.conf, o.box, o.on_sign, o.n_words, painted=o.painted)
         names[t] = f"{a} {b}"
     return names
 
@@ -483,7 +495,7 @@ def attribute(rows: dict[str, dict], owner: dict[str, Request], streets: frozens
     ph = {k: r["ph"] for k, r in rows.items() if r.get("ph")}
     photos = {k: occurrences(r, p) for k, r in rows.items() if r["st"] == "ok"}
     readable = sum(1 for o in photos.values() if o)
-    compound = fold_compounds(photos, rows, p)
+    compound = fold_compounds(photos, p)
 
     # Rejecting a spelling beats merging it: its photos then count for nobody.
     alias = {a: b for a, b in ov.merge.items() if a not in ov.reject}
@@ -501,8 +513,10 @@ def attribute(rows: dict[str, dict], owner: dict[str, Request], streets: frozens
     ev = {t: weigh(o, owner, ph, p) if len(o) > 1 else Evidence(1, 1, 1, 1.0, conf=next(iter(o.values())).conf) for t, o in by_name.items()}
     noise = NoiseModel({t: e.photos for t, e in ev.items()})
     trusted = set(alias.values()) | set(ov.rename)  # a person has vouched for these names
-    soft = streets - trusted
-    never = COMMON - trusted
+    # A shop word can be a writer's name if it is mostly seen painted, but like a street it has to prove itself.
+    soft = streets | {t for t, o in by_name.items() if t in SIGN and all(x.painted for x in o.values())}
+    soft -= trusted
+    never = (COMMON | (SIGN - soft)) - trusted
 
     # Names seen most first; each either starts a cluster or is folded into an earlier, bigger one.
     roots: dict[str, list[str]] = {}
