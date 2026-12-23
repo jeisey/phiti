@@ -122,6 +122,17 @@ await Promise.all([
     await p.waitForSelector('.profile.writer .meters');
     assert(await tally(p) > 0, 'a ranked writer has photos');
   }),
+  man.themes?.length > 0 && man.coverage?.scanned > 0 && run('styles and junk filter use the vision payload', desktop, async (p) => {
+    await open(p);
+    const all = await tally(p);
+    await p.getByLabel('Hide junk').check();
+    await p.waitForFunction((n) => document.querySelector('.tally').textContent.replace(/\D/g, '') !== String(n), all, { timeout: 5000 });
+    assert(await tally(p) < all, 'hiding junk removes photos');
+    await p.getByRole('button', { name: 'Style and subject' }).click();
+    await p.locator('.menu .opts button').first().click();
+    await p.waitForFunction(() => location.hash.includes('theme='));
+    assert(await tally(p) > 0, 'a style with a count has photos');
+  }),
   run('phone: wall, photo, map, trends', phone, async (p) => {
     await open(p); await p.waitForSelector('.wall .tile');
     await p.locator('.wall .tile').first().click(); await p.waitForSelector('#piece[open] .info'); await p.locator('.shut').click();

@@ -85,7 +85,7 @@ async function loadYear(y) {
   }
   for (const [row, firstId] of s.g) db.first[o + row] = -2 - firstId; // resolved once every year is in
   if (v) {
-    for (let i = 0; i < v.n; i++) {
+    for (let i = 0; i < v.s.length; i++) {
       db.scan[o + i] = +v.s[i];
       const q = v.q[i];
       db.q[o + i] = q === '-' ? -1 : parseInt(q, 36);
@@ -96,7 +96,7 @@ async function loadYear(y) {
       const r = o + v.w[i], w = v.w[i + 1], conf = v.w[i + 2];
       const box = v.b ? v.b.slice(j, j + 4) : null;
       (db.rowWriters.get(r) || db.rowWriters.set(r, []).get(r)).push([w, conf, box]);
-      (db.writerRows.get(w) || db.writerRows.set(w, []).get(w)).push(r);
+      if (db.first[r] === -1) (db.writerRows.get(w) || db.writerRows.set(w, []).get(w)).push(r); // count a reused photo once
     }
   }
   db.loaded.add(y.y);
@@ -310,6 +310,17 @@ export async function similar(r) {
 }
 
 export const loadHoods = async () => (db.hoodGeo ||= await getJSON(db.man.files?.neighborhoods || 'neighborhoods.json'));
+
+/**
+ * The last month whose volume looks normal. The feed thins out before it stops, and a gap in the
+ * records must not read as a drop in graffiti.
+ */
+export function lastSolidMonth() {
+  const n = new Uint32Array(db.months);
+  for (let r = 0; r < db.N; r++) if (db.mo[r] >= 0 && db.first[r] === -1) n[db.mo[r]]++;
+  for (let m = db.months - 2; m > 24; m--) if (n[m] >= 0.5 * median(n.slice(m - 24, m))) return m;
+  return db.months - 2;
+}
 
 export const median = (arr) => {
   if (!arr.length) return null;

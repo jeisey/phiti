@@ -1,5 +1,5 @@
 // Trends: how long graffiti lasts, where it goes up, when people report it. Everything follows the filters.
-import { db, st, linkTo, median, hoodName, hasFilters } from './store.js';
+import { db, st, linkTo, median, lastSolidMonth, hoodName, hasFilters } from './store.js';
 import { h, s, num, pct, plural, typical, showTip, hideTip, street, monthLabel, fitted } from './ui.js';
 import { topWalls, wallList } from './context.js';
 
@@ -107,8 +107,8 @@ function speedChart(yrs, pts, W) {
 }
 
 const WINDOW = 12;
-/** The latest full year of data, ending with the last complete month. */
-const span = () => { const end = db.months - 2; return [end - WINDOW + 1, end]; };
+/** The latest full year of data, ending with the last month that looks complete. */
+const span = () => { const end = lastSolidMonth(); return [end - WINDOW + 1, end]; };
 const changeNote = () => { const [a, b] = span(); return `Photos from ${monthLabel(a)} to ${monthLabel(b)}, against the year before`; };
 function change(rows) {
   const [a, b] = span(), now = new Map(), was = new Map();
