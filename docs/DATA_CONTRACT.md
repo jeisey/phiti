@@ -106,7 +106,7 @@ Everything the browser loads. Minified JSON (GitHub Pages gzips it). All integer
 | n | row count |
 | id | request_id, delta-encoded (first absolute, then signed differences) |
 | t | local wall-clock minutes since 2014-01-01T00:00 America/New_York, delta-encoded |
-| c | tenths of days to close; `-1` still open; `-2` closed, duration unknown |
+| c | tenths of days to close; `-1` still open; `-2` closed, duration unknown. A duration known only to the whole day gets +4, so averages are not biased low while one ticket still reads as that day |
 | o | outcome index · z zip index (-1 none) · h neighborhood index (-1 none) |
 | addr / a | address dictionary for this shard / index into it |
 | y / x | lat/lon as `round((lat-39.8)*1e5)` / `round((lon+75.3)*1e5)`; `-1` when missing |
