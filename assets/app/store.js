@@ -44,7 +44,7 @@ export async function boot() {
   readHash();
 
   const wantWriters = (man.coverage?.attributed || 0) > 0;
-  const writers = wantWriters ? getJSON('writers.json').then((w) => { db.writers = w.writers; }) : null;
+  const writers = wantWriters ? getJSON(man.files?.writers || 'writers.json').then((w) => { db.writers = w.writers; }) : null;
   const years = [...man.years].reverse();
   // Newest years first so there is something on the wall almost immediately.
   await Promise.all([writers, ...years.slice(0, 2).map(loadYear)]);
@@ -309,7 +309,7 @@ export async function similar(r) {
   return n.map(([yy, row]) => rowAt(yy, row));
 }
 
-export const loadHoods = async () => (db.hoodGeo ||= await getJSON('neighborhoods.json'));
+export const loadHoods = async () => (db.hoodGeo ||= await getJSON(db.man.files?.neighborhoods || 'neighborhoods.json'));
 
 export const median = (arr) => {
   if (!arr.length) return null;

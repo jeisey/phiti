@@ -1,7 +1,7 @@
 // What sits at the head of the wall: the opening statement, or a profile of the writer,
 // neighborhood or address being looked at.
 import { db, st, res, loadHoods, median, hoodName, linkTo, go, rowsAtAddress } from './store.js';
-import { h, s, num, plural, dateShort, street, lasted, monthLabel, showTip, hideTip, pct, fitted } from './ui.js';
+import { h, s, num, plural, dateShort, street, lasted, typical, monthLabel, showTip, hideTip, pct, fitted } from './ui.js';
 import { writerBySlug } from './filters.js';
 
 export function intro() {
@@ -9,7 +9,7 @@ export function intro() {
   return h('section', { class: 'intro' },
     h('h1', null, [`${num(m.total)} times someone`, 'asked Philly to', 'paint over it'].map((x) => [h('span', null, x), ' '])),
     h('div', { class: 'lede' },
-      h('p', null, `Every photo here came with a 311 request to remove graffiti. The city usually got there in about ${Math.round(m.median_days)} days. This is what was on the wall.`),
+      h('p', null, `Every photo here came with a 311 request to remove graffiti. Half of them were closed within ${Math.ceil(m.median_days)} days. This is what was on the wall.`),
       h('p', { class: 'doors' },
         db.writers.length ? h('a', { href: linkTo({ view: 'writers' }) }, `Who's up: ${plural(db.writers.length, 'writer')}`) : null,
         h('a', { href: linkTo({ view: 'map' }) }, 'Watch it spread on the map'),
@@ -70,7 +70,7 @@ function hoodProfile(name) {
     h('div', { class: 'lead' }, h('h1', { class: 'tall' }, name),
       h('dl', { class: 'facts' },
         fact(num(rows.length), 'photos'),
-        known.length > 0 && fact(lasted(median(known)), 'typical time until buffed'),
+        known.length > 0 && fact(typical(median(known)), 'typical time until buffed'),
         fact(num(rows.filter((r) => db.c[r] === -1).length), 'still open'))),
     h('div', { class: 'facts-col' },
       walls.length > 0 && [h('h2', null, 'Walls that keep getting hit'), wallList(walls)],
@@ -87,7 +87,7 @@ function wallProfile(at) {
       h('dl', { class: 'facts' },
         fact(num(rows.length), rows.length === 1 ? 'report' : 'reports'),
         fact(dateShort(db.t[rows[0]]), 'first report'),
-        known.length > 0 && fact(lasted(median(known)), 'typical time until buffed'))),
+        known.length > 0 && fact(typical(median(known)), 'typical time until buffed'))),
     h('div', { class: 'facts-col wide' }, h('h2', null, 'Life of this wall'), wallLife(rows)));
 }
 
@@ -168,7 +168,7 @@ export function miniMap(rows, { hoods = [], zoom = -1 } = {}) {
         b = [b[0] - px, b[1] - py, b[2] + px, b[3] + py];
       }
     }
-    const k = Math.cos((40 * Math.PI) / 180), W = 340, H = Math.min(420, Math.max(200, (W * (b[3] - b[1])) / ((b[2] - b[0]) * k)));
+    const k = Math.cos((40 * Math.PI) / 180), W = 340, H = Math.min(zoom >= 0 ? 300 : 420, Math.max(200, (W * (b[3] - b[1])) / ((b[2] - b[0]) * k)));
     const sc = Math.min(W / ((b[2] - b[0]) * k), H / (b[3] - b[1]));
     const X = (x) => W / 2 + (x - (b[0] + b[2]) / 2) * k * sc, Y = (y) => H / 2 - (y - (b[1] + b[3]) / 2) * sc;
     const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `Map of ${rows.length} photos` });

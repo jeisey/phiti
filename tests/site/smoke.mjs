@@ -92,7 +92,7 @@ await Promise.all([
     await p.waitForSelector('#search-results [role=option]');
     const addr = p.locator('#search-results .group', { hasText: 'Addresses' }).locator('xpath=following-sibling::div[1]');
     await addr.dispatchEvent('pointerdown');
-    await p.waitForSelector('.profile.wallp .life .dot');
+    await p.waitForSelector('.profile.wallp .life :is(.dot, .col)');
   }),
   run('drips: drag to choose dates', desktop, async (p) => {
     await open(p);

@@ -1,6 +1,6 @@
 // Trends: how long graffiti lasts, where it goes up, when people report it. Everything follows the filters.
 import { db, st, linkTo, median, hoodName, hasFilters } from './store.js';
-import { h, s, num, pct, plural, lasted, showTip, hideTip, street, monthLabel, fitted } from './ui.js';
+import { h, s, num, pct, plural, typical, showTip, hideTip, street, monthLabel, fitted } from './ui.js';
 import { topWalls, wallList } from './context.js';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -14,7 +14,7 @@ export function mount(root) {
       const med = median(known), scope = st.hood || st.area || (st.at && street(st.at)) || '';
       root.replaceChildren(
         h('section', { class: 'page-head' },
-          h('h1', { class: 'tall' }, known.length ? `${scope ? `${scope}: half` : 'Half'} of it is gone in ${lasted(med)}` : `Graffiti in ${scope || 'Philly'}`),
+          h('h1', { class: 'tall' }, known.length ? `${scope ? `${scope}: half` : 'Half'} of it is gone in ${typical(med)}` : `Graffiti in ${scope || 'Philly'}`),
           h('div', null, h('p', null, `Based on ${plural(rows.length, 'photo')}${hasFilters() ? ' matching your filters' : ''}. Use the filters or the drips above to change what is counted.`))),
         h('div', { class: 'charts' },
           known.length > 20 && card('How long it stays up', `Share still on the wall, by days since the report. ${undated(rows, known)}`, fitted((w) => survival(known, w)), 'wide'),
@@ -48,7 +48,7 @@ function survival(c, W) {
     [0, 0.25, 0.5, 0.75, 1].map((p) => [s('line', { class: 'grid', x1: L, x2: W - R, y1: y(p), y2: y(p) }), s('text', { class: 'tick', x: L - 8, y: y(p) + 4, 'text-anchor': 'end' }, pct(p))]),
     [0, 5, 10, 15, 20, 25, 30].map((d) => s('text', { class: 'tick', x: x(d), y: H - 8, 'text-anchor': d === 30 ? 'end' : 'middle' }, d === 30 ? '30 days' : d)),
     s('path', { class: 'area', d: `${line}L${x(DAYSX)},${y(0)}L${x(0)},${y(0)}Z` }), s('path', { class: 'line', d: line }),
-    m < DAYSX && [s('circle', { class: 'mark', cx: x(m), cy: y(0.5), r: 5 }), s('text', { class: 'note', x: x(m) + 12, y: y(0.5) - 6 }, `Half gone after ${lasted(m * 10)}`)], cross);
+    m < DAYSX && [s('circle', { class: 'mark', cx: x(m), cy: y(0.5), r: 5 }), s('text', { class: 'note', x: x(m) + 12, y: y(0.5) - 6 }, `Half gone after ${typical(m * 10)}`)], cross);
   svg.addEventListener('pointermove', (e) => {
     const b = svg.getBoundingClientRect(), d = Math.max(0, Math.min(DAYSX, (((e.clientX - b.left) / b.width) * W - L) / (W - L - R) * DAYSX)), p = still(d);
     cross.setAttribute('visibility', 'visible');
@@ -137,5 +137,8 @@ function themes(rows) {
 function quality() {
   const q = db.man.quality?.checks || [];
   if (!q.length) return null;
-  return h('ul', { class: 'checks' }, q.map((c) => h('li', { class: c.ok ? 'ok' : 'bad' }, h('b', null, c.ok ? 'Pass' : 'Watch'), h('span', null, c.label || c.name.replace(/_/g, ' '), c.detail && h('small', null, c.detail)))));
+  const list = (xs) => h('ul', { class: 'checks' }, xs.map((c) => h('li', { class: c.ok ? 'ok' : 'bad' }, h('b', null, c.ok ? 'Pass' : 'Watch'),
+    h('span', null, c.name.replace(/_/g, ' ').replace(/^./, (x) => x.toUpperCase()), c.detail && h('small', null, c.detail)))));
+  const bad = q.filter((c) => !c.ok), good = q.filter((c) => c.ok);
+  return [bad.length ? list(bad) : null, h('details', { class: 'passes' }, h('summary', null, `${good.length} of ${q.length} checks pass`), list(good))].filter(Boolean);
 }

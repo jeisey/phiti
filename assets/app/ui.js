@@ -70,6 +70,9 @@ export function lasted(tenths) {
   return `${(d / 365).toFixed(1)} years`;
 }
 
+/** A median: keep one decimal while it matters, so the same figure never rounds two ways. */
+export const typical = (tenths) => (tenths < 100 ? `${(tenths / 10).toFixed(1)} days` : lasted(tenths));
+
 /** 311 addresses arrive in caps ("S 47TH ST & PINE ST"). Set them in readable case. */
 export function street(str) {
   return str.toLowerCase()
