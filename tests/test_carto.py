@@ -102,7 +102,7 @@ def test_user_agent_carries_no_contact_details():
     c, _ = client(OK)
     c.query("SELECT 1")
     ua = c.session.sent[0][1]["User-Agent"]
-    assert ua == config.USER_AGENT and "@" not in ua and "mailto" not in ua
+    assert ua == config.USER_AGENT and not any(x in ua for x in ("@", "mailto", "http", "github", "phiti"))
 
 
 def test_fields():

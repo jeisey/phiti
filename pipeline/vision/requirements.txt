@@ -1,0 +1,9 @@
+# Image scanning. The rapidocr wheel carries the OCR weights, so its version IS the model version:
+# pin it exactly, and bump SCAN_VERSION in pipeline/vision/__init__.py when you change it.
+rapidocr==3.10.1
+onnxruntime>=1.22,<2
+opencv-python-headless>=4.11,<6
+numpy>=2.1,<3
+pillow>=11,<14
+aiohttp>=3.11,<4
+tokenizers>=0.21,<1

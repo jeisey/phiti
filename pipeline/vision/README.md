@@ -1,0 +1,164 @@
+# phiti vision
+
+Scans the 311 photos for the names written on the walls, credits each name to a writer, and tags
+every photo with themes and an interest score. File formats are fixed by
+[`docs/DATA_CONTRACT.md`](../../docs/DATA_CONTRACT.md) sections 2, 3 and 5.
+
+```
+photos ──scan──▶ .scan/shard-*.jsonl ──merge──▶ data/vision/scan/YYYY.jsonl, emb/YYYY.npz
+                                                     │
+                       overrides.csv ──▶ attribute ──┴▶ data/vision/writers.json ──▶ python -m pipeline build
+```
+
+## Run it
+
+```sh
+pip install -r pipeline/requirements.txt -r pipeline/vision/requirements.txt
+
+python -m pipeline.vision.scan --plan                              # how much is left
+python -m pipeline.vision.scan --limit 600 --sample stratified --cache-dir ~/phiti-photos
+python -m pipeline.vision.merge .scan
+python -m pipeline.vision.attribute --report 40                    # and the 40 biggest near-misses
+python -m pipeline build
+```
+
+`scan` can be stopped and restarted at any point; it continues where it left off. The full pass runs
+on GitHub: **Actions → Scan images → Run workflow**. After that it runs weekly for new photos only.
+To try things without touching the real data, point `PHITI_DATA_DIR` at a copy of `data/`; the built site
+then lands in `site-data` inside that folder.
+
+| file | does |
+|---|---|
+| `scan.py` | picks photos, downloads politely, runs the analysis in crash-proof child processes |
+| `imaging.py` | turns untrusted bytes into an upright picture; perceptual hash |
+| `ocr.py` | finds and reads words |
+| `clip.py`, `taxonomy.py` | image embedding; themes and interest score |
+| `embed.py` | 96-number vectors for "more like this"; theme report and re-scoring |
+| `merge.py` | shard files → yearly files |
+| `safety.py`, `lexicon.py` | spelling normalisation; what must never be shown; signage and common words |
+| `attribute.py` | reads → writers |
+| `evaluate.py`, `contact_sheet.py` | measuring it, and looking at it |
+
+## How a scrawl becomes a writer
+
+**Reading.** PP-OCRv6 small (Apache-2.0, bundled in the `rapidocr` wheel) finds text at two sizes.
+Each find is read ten times with slightly different margins, slant and tilt, and the readings vote.
+Confidence is how much they agree. The runners-up are kept, because on hard handstyles the right name
+is often second.
+
+**Crediting.** A word is credited to a writer only if it
+
+1. is not signage, a brand, an everyday word, a slur, a phone number or a plate. LOVE is on more walls
+   than any writer, so no count can clear a dictionary word; `rename` in overrides.csv can;
+2. shows up in at least 3 different photos, at 3 places, on 2 days, with repeats of one photo counted
+   once. A word that is also a Philadelphia street needs 8 photos at 6 places, mostly off that street;
+3. moves around: if more than half the sightings are at one address, it is that address's sign;
+4. shows up more often than OCR noise would produce it. Scribble yields the same few strings over and
+   over, so a letter-pair model of all reads estimates how often each string turns up by luck. The bar
+   rises with the number of photos: three sightings mean something in 1,000 photos, little in 100,000.
+
+Misreads are then folded in with an edit distance that is cheap for shapes OCR confuses (O/D, U/V)
+and expensive otherwise. Names of six letters or more that differ by one letter count as one writer.
+Three-letter names get no tolerance, so REN never swallows REM. A read that fits two writers about
+equally goes to neither.
+
+**Confidence** combines agreement, distance from the name, name length, how well supported the name
+is, nearby signage and nearby hits. 0.75 and up shows as "read", 0.5 to 0.75 as "likely".
+
+## How good is it?
+
+**On real photos: not measured yet.** Everything below comes from drawn pictures (`tests/vision/synth.py`:
+marker and spray fonts, warped and distressed, on brick, block and shutters). They are useful for comparing
+settings. They are not a forecast: real handstyles are harder than any font. Label 100 real photos
+with the commands under [Fixing mistakes](#fixing-mistakes) before quoting a number to anyone.
+
+Two **synthetic** cities of 1,600 photos, scanned end to end. The rules were tuned on A; B was scanned
+afterwards with new names.
+
+| synthetic | A | B |
+|---|---|---|
+| names OCR spells exactly right, first reading | 41% | 50% |
+| same, counting runners-up | 49% | 57% |
+| credits that are the right writer, give or take one letter | 95% | 94% |
+| credits with the exact right spelling | 80% | 90% |
+| tags by a known writer that get credited | 52% | 63% |
+
+So on synthetic photos a credit is usually right, about half of all tags are missed, and some names are
+spelled consistently wrong (IUF as LUF), which one `rename` fixes. One writer can also appear as two; `attribute
+--report` lists likely pairs. With 98,000 photos of random text and 300 planted names, about 265 were
+found, plus 18 to 25 misspelt or noise names, so expect some junk writers in the long tail.
+
+### What each part of the OCR buys
+
+400 **synthetic** photos kept apart from tuning, milliseconds per photo on one core:
+
+| detection sizes | readings per find | exact | exact, with runners-up | one letter off at most | ms |
+|---|---|---|---|---|---|
+| 960 | 1 | 32.0% | 32.0% | 47.8% | 827 |
+| 640 + 384 | 1 | 35.1% | - | 51.1% | 610 |
+| **640 + 384** | **10** | **37.4%** | **44.7%** | **59.3%** | **699** |
+| 768 + 384 | 10 | 37.1% | 44.9% | 58.4% | 1163 |
+| 960 + 512 | 10 | 38.5% | 45.8% | 60.1% | 1619 |
+
+Clear lettering reads at 63%, wild lettering at 21%. None of 82 blank or scribbled walls produced a
+name. If real photos hold many small tags, try `--scales 960,512`.
+
+## Fixing mistakes
+
+Edit `data/vision/overrides.csv` (on github.com is fine; saving it re-credits everything, no scan):
+
+| action | name | target | effect |
+|---|---|---|---|
+| `reject` | `KAOS` | | never a writer again, and gone from the words shown on photos |
+| `merge` | `REZOE` | `REZO` | two spellings, one writer |
+| `split` | `REZD` | `REZO` | stop folding REZD into REZO (leave the target blank for: into anything) |
+| `rename` | `REZO` | `Rezo One` | change how the name is written on the site |
+
+`python -m pipeline.vision.attribute --explain NAME` says why a name is or is not a writer. If a whole
+kind of signage gets through, add the word to `lexicon.py`.
+
+To check quality on real photos:
+
+```sh
+python -m pipeline.vision.contact_sheet --sample 100 --blind --out /tmp/sheets   # look, then fill in to-label.csv
+python -m pipeline.vision.evaluate /tmp/sheets/to-label.csv                      # precision, recall, worst mistakes
+python -m pipeline.vision.evaluate /tmp/sheets/to-label.csv --fit                # make confidence mean what it says
+```
+
+## Themes
+
+Themes and the interest score come from CLIP ViT-B/32 (`Xenova/clip-vit-base-patch32`, int8). It is
+downloaded once from huggingface.co, and its commit and checksums are then pinned in
+`models.lock.json`. Without it, scans still read names and simply leave themes out; those photos are
+revisited when the model is available.
+
+CLIP over-fires on some prompts. After the first big scan run `python -m pipeline.vision.embed report`,
+adjust `bias` or `threshold` in `taxonomy.py`, then `python -m pipeline.vision.embed rescore <folder of
+shard files>`, which takes minutes and needs no photos. Shard files are kept as workflow artifacts for
+90 days for this reason. Theme order is the bit order on the site: append, never reorder.
+
+## Cost
+
+Measured on a 4-core cloud machine, photos already downloaded: 5.1 photos a second reading names. Per
+photo and core that is about 0.72 s of OCR and 0.03 s of decoding. Themes should add about 0.07 s
+(timed on an untrained network of the same shape).
+
+| all 98,492 photos | |
+|---|---|
+| that machine alone | about 6 hours |
+| 20 GitHub runners with 4 cores as fast | about 20 minutes |
+| 20 GitHub runners with 4 cores at a third of the speed | about 1 hour |
+
+Download time comes on top and has not been measured. Jobs stop cleanly after 325 minutes and the next run
+continues. Merging, crediting and building the full city take about 2 minutes together.
+
+In git: about 30 MB of scan text, 10 MB of vectors and under 1 MB of writers for the whole city. Weekly
+runs rewrite the current year's files.
+
+## Privacy
+
+Names painted on walls, never people: nothing here links a name to a person or account. Phone
+numbers, emails, URLs, handles, addresses, number plates and slurs are cut out of a read, leaving
+`[]`, before it is written to any file, and filtered again when the site is built. These are pattern
+rules on OCR output: a misread plate or number can slip through. Blocked words are stored as salted
+digests; see `safety.py` to add one.

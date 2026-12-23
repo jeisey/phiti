@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DATA = ROOT / "data"
+# Trial runs point PHITI_DATA_DIR at a scratch folder (pipeline/vision/store.py reads it too). Everything
+# is then read from and written to that folder, the built site included. Only data/ref is still shared.
+_TRIAL = os.environ.get("PHITI_DATA_DIR")
+DATA = Path(_TRIAL) if _TRIAL else ROOT / "data"
 REQUESTS_DIR = DATA / "requests"
-REF_DIR = DATA / "ref"
+REF_DIR = ROOT / "data" / "ref"
 VISION_DIR = DATA / "vision"
-SITE_DIR = ROOT / "site-data"
+SITE_DIR = DATA / "site-data" if _TRIAL else ROOT / "site-data"
 ZIP_AREA_CSV = REF_DIR / "zip_area.csv"
 HOODS_GEOJSON = REF_DIR / "neighborhoods.geojson"
 STATE_JSON = DATA / "ingest_state.json"
@@ -39,7 +43,7 @@ ZIP_GUESS_K = 40
 # --- upstream ------------------------------------------------------------------------------------
 CARTO_SQL_URL = "https://phl.carto.com/api/v2/sql"
 CARTO_TABLE = "public_cases_fc"
-USER_AGENT = "phiti-data-pipeline/2 (+https://github.com/jeisey/phiti)"
+USER_AGENT = "graffiti-data-pipeline/2"
 CARTO_FIELDS = [
     "cartodb_id", "objectid", "service_request_id", "status", "status_notes",
     "requested_datetime", "updated_datetime", "expected_datetime", "closed_datetime",

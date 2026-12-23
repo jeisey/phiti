@@ -1,6 +1,9 @@
 """Site payload: round trip, determinism, and vision data that is absent, partial or complete."""
 
 import json
+import os
+import subprocess
+import sys
 
 import numpy as np
 import pandas as pd
@@ -263,3 +266,10 @@ def test_the_headline_median_is_the_one_the_browser_computes(tmp_path):
     m = build_site.build(tmp_path, as_of=AS_OF)
     c = pd.concat([pd.Series(load(tmp_path, e["requests"])["c"]) for e in m["years"]])
     assert m["median_days"] == pytest.approx(c[c >= 0].median() / 10, abs=0.051)
+
+
+def test_a_trial_folder_keeps_every_path_away_from_the_real_data(tmp_path):
+    code = "from pipeline import config as c; from pipeline.vision import store as v; print(*[c.REQUESTS_DIR, c.VISION_DIR, c.SITE_DIR, c.STATE_JSON, v.REQUESTS, v.VISION], sep='\\n')"
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True, cwd=config.ROOT,
+                         env={**os.environ, "PHITI_DATA_DIR": str(tmp_path)}).stdout.split()  # fmt: skip
+    assert len(out) == 6 and all(p.startswith(str(tmp_path)) for p in out)
