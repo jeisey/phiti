@@ -1,35 +1,66 @@
-# phiti - Philadelphia Graffiti Explorer
-phiti is a web application designed to explore Phildelphia's **graffiti-removal** images based on location and area, using data from Philly311.
+# phiti
 
-View the public git page here: **https://jeisey.github.io/phiti/**
+**[jeisey.github.io/phiti](https://jeisey.github.io/phiti/)**: a decade of Philadelphia graffiti, seen through the photos people sent to 311 asking the city to paint over it.
 
-**phiti**: a blend of "Philadelphia" and "Graffiti"; sounds like "**fee**-TEE". 
+*phiti* is "Philadelphia" plus "graffiti". It sounds like **fee**-TEE.
 
-## Features
+## What you can do
 
-- Dynamic loading of graffiti images based on ZIP code.
-- Filtering of images based on area.
-- Modern and responsive design suitable for desktop and mobile viewing.
+| View | What it is |
+|---|---|
+| **Wall** | Every photo in one endless mosaic. Filter by neighborhood, address, dates, writer, style, or whether it is still up. |
+| **Map** | Every photo as a dot. Replay the years, switch to heat or neighborhoods, or zoom in until the dots become the photos. |
+| **Writers** | Names read off the walls by software, ranked by All-City score. Each writer gets a page: where they get up, when, and alongside whom. |
+| **Trends** | How long graffiti lasts, which walls keep getting hit, when people report it, which neighborhoods are heating up. Charts follow your filters. |
+| **Blackbook** | Photos you save, kept in your browser. |
 
-## Usage
+The black drips under the header are reports per month. Drag across them to choose dates.
 
-1. **Select an Area**: Use the dropdown menu to select a specific area.
-2. **Select a ZIP Code**: Based on the chosen area, select a ZIP code from the dropdown menu.
-3. **Select Open/Closed Requests**: Based on your selection, the images will be filtered to Closed, Open, or Both (default)
-4. **View Image**: Click the "View Image" button to load a random graffiti image from the selected ZIP code.
+Every view, filter and photo has its own link. Shortcuts: `/` search, `R` random photo, `←` `→` previous and next, `S` save, `space` slideshow.
 
-## Data Source
+## How it works
 
-The graffiti images and data are sourced from Philly311.
-Data is refreshed every Monday at Midnight via API (https://cityofphiladelphia.github.io/carto-api-explorer/#public_cases_fc) using the Github Actions worflow
+No server and no build step. GitHub Pages serves plain files; scheduled GitHub Actions keep them fresh.
 
-## Why?
+```
+City 311 API ─ingest─▶ data/requests/*.csv ─┐
+                                            ├─build─▶ site-data/*.json ─▶ index.html + assets/app
+311 photos ───scan───▶ data/vision/ ────────┘
+```
 
-Mini-hackathon on a friday night
+* [`docs/DATA_CONTRACT.md`](docs/DATA_CONTRACT.md): every file and field, and the rules they follow.
+* [`pipeline/`](pipeline/): ingest, cleaning, data-quality gates, site payload.
+* [`pipeline/vision/`](pipeline/vision/): reads names off photos and groups them into writers.
+* [`assets/app/`](assets/app/): the site, as plain ES modules.
+
+### Run it locally
+
+```bash
+python3 -m http.server 8000
+```
+
+Then open <http://localhost:8000>.
+
+### Refresh the data
+
+```bash
+pip install -r pipeline/requirements.txt
+```
+
+```bash
+python -m pipeline all
+```
+
+Add `--full` to re-pull the city's whole history instead of only what changed.
+
+## About the writer names
+
+Software reads the names, so some are wrong and many tags are not readable at all. phiti groups *names painted on walls*. It does not identify people, and it scrubs phone numbers, plates and slurs from anything it reads. To fix or remove a name, open an issue or edit `data/vision/overrides.csv`.
 
 ## Credits
 
-- **Design & Development**: Jesse & Daniel
-- **Data Sources**:
-  - Philly311 (https://data.phila.gov/visualizations/311-requests/)
-  - Prison Policy Initiative ( https://www.prisonpolicy.org/origin/pa/2020/philadelphia.html)
+* Design and development: Jesse and Daniel, from a Friday-night mini-hackathon.
+* Records and photos: [Philly311](https://www.opendataphilly.org/datasets/311-service-and-information-requests/) via OpenDataPhilly.
+* Neighborhood boundaries: Abaca Labs, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+* Map: [MapLibre GL JS](https://maplibre.org/) with CARTO and OpenStreetMap tiles.
+* Type: Six Caps, Sedgwick Ave Display and Public Sans, all under the SIL Open Font License.
