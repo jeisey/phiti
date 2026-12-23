@@ -1,4 +1,4 @@
-"""python -m pipeline <migrate|ingest|validate|build|all|diagnose>"""
+"""python -m pipeline <migrate|ingest|validate|build|all|diagnose|heartbeat>"""
 
 from __future__ import annotations
 
@@ -27,13 +27,27 @@ def cmd_migrate(a) -> int:
 
 
 def cmd_ingest(a) -> int:
-    r = ingest.run(full=a.full, clock=a.clock)
-    facts = {k: v for k, v in asdict(r).items() if k != "clocks"}
-    print("\n".join(f"{k:<14} {v}" for k, v in facts.items()))
-    if os.environ.get("GITHUB_ACTIONS"):
-        for note in r.notes:
-            print(f"::warning title=Ingest::{note}")
-    _summary(f"### {r.mode.capitalize()} ingest\n\n| | |\n|---|---|\n" + "\n".join(f"| {k} | {v} |" for k, v in facts.items() if k != "mode"))
+    r = ingest.run(full=a.full, clock=a.clock, accept_losses=a.accept_losses)
+    facts = {k.replace("_", " "): _flat(v) for k, v in asdict(r).items() if k != "notes"}
+    print("\n".join(f"{k:<16} {v}" for k, v in facts.items()))
+    for note in r.notes:
+        print(f"::warning title=Ingest::{note}" if os.environ.get("GITHUB_ACTIONS") else f"note: {note}")
+    _summary(f"### {r.mode.capitalize()} ingest\n\n" + "".join(f"- {n}\n" for n in r.notes) + "\n| | |\n|---|---|\n"
+             + "\n".join(f"| {k} | {v} |" for k, v in facts.items() if k != "mode"))
+    return 0
+
+
+def _flat(v) -> str:
+    """One line for a report value; of long lists only the length and the first few."""
+    if isinstance(v, dict):
+        return "; ".join(f"{k}: {_flat(x)}" for k, x in v.items()) or "none"
+    if isinstance(v, list):
+        return ", ".join(map(str, v)) if len(v) <= 13 else f"{len(v):,} ({', '.join(map(str, v[:5]))}, ...)"
+    return f"{v:,}" if isinstance(v, int) else str(v)
+
+
+def cmd_heartbeat(a) -> int:
+    print("left a sign of life" if ingest.heartbeat() else "not due yet")
     return 0
 
 
@@ -44,6 +58,10 @@ def cmd_validate(a) -> int:
     print(validate.format_checks(checks))
     if not a.only_freshness:
         _summary("### Data quality\n\n" + validate.markdown(checks))
+    if a.only_freshness and os.environ.get("GITHUB_ACTIONS"):
+        for c in checks:
+            if not c.ok and c.severity == validate.WARN:
+                print(f"::warning title=Data quality: {c.name}::{c.detail}")
     bad = validate.failures(checks, allow_stale=a.allow_stale)
     for c in bad:
         print(f"::error title=Data quality: {c.name}::{c.detail}" if os.environ.get("GITHUB_ACTIONS") else f"error: {c.name}: {c.detail}", file=sys.stderr)
@@ -72,7 +90,8 @@ def main(argv: list[str] | None = None) -> int:
 
     def ingest_args(s):
         s.add_argument("--full", action="store_true", help="re-read all history instead of the recent window and open requests")
-        s.add_argument("--clock", choices=["utc", "auto"], default="utc", help="auto: convert timestamps found to be mislabelled instead of stopping")
+        s.add_argument("--clock", choices=["utc", "auto", "trust"], default="utc", help="timestamps found not to be in UTC: utc stops, auto converts them, trust takes everything as printed without checking")
+        s.add_argument("--accept-losses", action="store_true", help="go ahead even if many closed requests would reopen or few of those asked for came back")
 
     def validate_args(s):
         s.add_argument("--allow-stale", action="store_true", help="report old data but do not fail on it")
@@ -100,12 +119,14 @@ def main(argv: list[str] | None = None) -> int:
     s.set_defaults(run=cmd_all)
     s = sub.add_parser("diagnose", help="show what the city's API currently publishes")
     s.set_defaults(run=cmd_diagnose)
+    s = sub.add_parser("heartbeat", help="for failed runs: leave a dated trace now and then, so that GitHub keeps the schedule alive")
+    s.set_defaults(run=cmd_heartbeat)
 
     a = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     try:
         return a.run(a)
-    except (CartoError, ingest.ClockError, store.ShrinkError) as e:
+    except (CartoError, ingest.ClockError, ingest.SuspectData, store.ShrinkError) as e:
         if os.environ.get("GITHUB_ACTIONS"):
             print(f"::error title={type(e).__name__}::{str(e).splitlines()[0]}", file=sys.stderr)
         print(f"{type(e).__name__}: {e}", file=sys.stderr)

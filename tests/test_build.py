@@ -238,13 +238,34 @@ def test_checks_catch_the_old_defects():
 def test_shifted_clock_is_caught():
     rng = np.random.default_rng(1)
     p = clean.HOURLY_REQUESTS / clean.HOURLY_REQUESTS.sum()
-    local = pd.Timestamp("2024-01-08") + pd.to_timedelta(rng.integers(0, 60, 400), "D") + pd.to_timedelta(rng.choice(24, 400, p=p), "h")
+    n = 1200
+    local = pd.Timestamp("2024-01-08") + pd.to_timedelta(rng.integers(0, 60, n), "D") + pd.to_timedelta(rng.choice(24, n, p=p), "h")
     true = pd.Series(local).dt.tz_localize(config.LOCAL_TZ).dt.tz_convert("UTC")
     df = canonical(*[{"requested_at": t, "status": "open"} for t in true])
     assert checks(df)["clock_consistent"].ok
     df["requested_at"] -= pd.Timedelta(hours=5)
     c = checks(df)["clock_consistent"]
-    assert not c.ok and "2024Q1" in c.detail
+    assert not c.ok and c.severity == validate.WARN and "2024Q1" in c.detail  # due dates still fine: one witness against the other
+    df["expected_at"] -= pd.Timedelta(hours=5)
+    c = checks(df)["clock_consistent"]
+    assert not c.ok and c.severity == validate.ERROR and "2024Q1" in c.detail
+    df["requested_at"] += pd.Timedelta(hours=5)  # only the due dates are odd: no reason for alarm
+    assert checks(df)["clock_consistent"].ok
+
+
+def test_an_evening_of_reports_is_not_a_shifted_clock():
+    """300 requests filed between 9 and 11 pm used to stop validation, as would have happened in January 2018."""
+    df = canonical(*[{"requested_at": pd.Timestamp("2018-01-20T02:00Z") + pd.Timedelta(minutes=i % 120), "status": "open"} for i in range(300)])
+    scores = clean.clock_scores(df.requested_at.dt.tz_localize(None))
+    assert max(scores, key=scores.get) != "utc" and checks(df)["clock_consistent"].ok
+
+
+def test_bulk_close_at_night_is_no_reason_to_stop():
+    day = [{"requested_at": "2024-01-02T14:00:00Z", "closed_at": pd.Timestamp("2024-01-03T15:00Z") + pd.Timedelta(days=i % 60, hours=i % 5)} for i in range(200)]
+    night = [{"requested_at": "2023-01-02T14:00:00Z", "closed_at": pd.Timestamp("2024-05-02T06:30Z") + pd.Timedelta(seconds=i)} for i in range(500)]
+    assert checks(canonical(*day, *night))["closes_in_working_hours"].ok
+    c = checks(canonical(*[{**r, "closed_at": r["closed_at"] - pd.Timedelta(hours=5)} for r in day]))["closes_in_working_hours"]
+    assert not c.ok and c.severity == validate.WARN
 
 
 def test_freshness_is_an_error_that_can_be_deferred():
@@ -255,6 +276,14 @@ def test_freshness_is_an_error_that_can_be_deferred():
     # The text does not depend on the day it is read, so rebuilds stay identical.
     later = checks(df, pd.Timestamp("2027-02-01T00:00Z"))["freshness"].detail
     assert later == next(c.detail for c in stale if c.name == "freshness") and "2026-05-21" in later
+
+
+def test_freshness_warns_first_and_fails_later():
+    df = canonical({"requested_at": "2026-05-21T21:07:23Z", "closed_at": None})
+    on = lambda t: checks(df, pd.Timestamp(t))["freshness"]  # noqa: E731
+    assert on("2026-06-01T00:00Z").ok
+    assert not on("2026-06-10T00:00Z").ok and on("2026-06-10T00:00Z").severity == validate.WARN
+    assert not on("2026-07-10T00:00Z").ok and on("2026-07-10T00:00Z").severity == validate.ERROR
 
 
 def test_committed_data_passes_every_error_check():

@@ -132,20 +132,20 @@ export function mount(root) {
   const paintColors = () => { dots.colors = { ink: rgb(css('--ink')), red: rgb(css('--red')) }; };
   paintColors();
 
-  const tiles = (style) => 'abcd'.split('').map((x) => `https://${x}.basemaps.cartocdn.com/${style}/{z}/{x}/{y}@2x.png`);
   const style = () => {
     const d = isDark(), t = d ? 'dark' : 'light';
     return {
       version: 8,
       sources: {
-        base: { type: 'raster', tiles: tiles(`${t}_nolabels`), tileSize: 256, maxzoom: 20, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>' },
-        labels: { type: 'raster', tiles: tiles(`${t}_only_labels`), tileSize: 256, maxzoom: 20 },
+        // OpenStreetMap's own tiles need no key. Their policy asks for attribution and a referrer, which browsers send.
+        base: { type: 'raster', tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], tileSize: 256, maxzoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' },
         hoods: { type: 'geojson', data: geo || { type: 'FeatureCollection', features: [] }, promoteId: 'i' },
         heat: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
       },
       layers: [
         { id: 'bg', type: 'background', paint: { 'background-color': css('--wall') } },
-        { id: 'base', type: 'raster', source: 'base', paint: { 'raster-saturation': -1, 'raster-opacity': d ? 0.7 : 0.75 } },
+        { id: 'base', type: 'raster', source: 'base', paint: { 'raster-saturation': -1, ...(d // least and most brightness swapped: the same map as a negative
+          ? { 'raster-brightness-min': 1, 'raster-brightness-max': 0, 'raster-contrast': -0.1, 'raster-opacity': 0.55 } : { 'raster-contrast': 0.1, 'raster-opacity': 0.5 }) } },
         { id: 'hood-fill', type: 'fill', source: 'hoods', paint: { 'fill-color': css('--ink'), 'fill-opacity': 0 } },
         { id: 'hood-line', type: 'line', source: 'hoods', paint: { 'line-color': css('--ink'), 'line-opacity': d ? 0.28 : 0.2, 'line-width': 1 } },
         { id: 'heat', type: 'heatmap', source: 'heat', layout: { visibility: 'none' }, paint: {
@@ -155,7 +155,6 @@ export function mount(root) {
           'heatmap-opacity': 0.85,
           'heatmap-color': ['interpolate', ['linear'], ['heatmap-density'], 0, `${RAMP[t][0]}00`, ...RAMP[t].flatMap((c, i) => [0.08 + i * 0.22, c])],
         } },
-        { id: 'labels', type: 'raster', source: 'labels', minzoom: 11, paint: { 'raster-opacity': 0.8 } },
       ],
     };
   };
@@ -172,7 +171,7 @@ export function mount(root) {
   map.on('error', (e) => { if (!warned) { warned = true; console.warn('Map:', e.error?.message || e); } });
 
   const install = () => {
-    map.addLayer(dots, 'labels');
+    map.addLayer(dots);
     ready = true;
     if (geo) map.getSource('hoods').setData(geo);
     setMode(mode); refresh();

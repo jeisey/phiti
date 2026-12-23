@@ -43,6 +43,7 @@ OK = Response(payload={"rows": [{"cartodb_id": 1}]})
 @pytest.mark.parametrize("trouble", [
     Response(500, text="oops"), Response(503, text=""), Response(429, text="slow down"), Response(200, text="<html>maintenance</html>"),
     Response(200, payload={"time": 1}), Response(200, payload=[1]), Response(400, text='{"error":["statement timeout"]}'),
+    Response(200, payload={"rows": [], "error": ["You are over platform's limits: SQL query timeout error"]}),
     requests.ConnectionError("reset"), requests.Timeout("slow"),
 ])
 def test_transient_trouble_is_retried(trouble):
@@ -70,6 +71,14 @@ def test_client_errors_fail_at_once_with_the_body(status):
     with pytest.raises(CartoError, match="nope.*does not exist") as e:
         c.query("SELECT nope")
     assert not isinstance(e.value, CartoUnavailable) and waits == [] and "SELECT nope" in str(e.value)
+
+
+@pytest.mark.parametrize("status,kind", [(200, CartoUnavailable), (403, CartoError)])
+def test_a_web_page_instead_of_data_is_quoted_in_words(status, kind):
+    page = "<!DOCTYPE html><html><head><title>Attention Required!</title><style>a{b:c}</style></head><body><h1>Sorry, you have been blocked</h1></body></html>"
+    c, _ = client(*[Response(status, text=page)] * 4)
+    with pytest.raises(kind, match=f"HTTP {status}.*a web page saying: Attention Required! Sorry, you have been blocked"):
+        c.query("SELECT 1")
 
 
 def test_error_inside_a_200_fails_at_once():

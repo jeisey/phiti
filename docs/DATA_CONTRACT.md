@@ -22,7 +22,7 @@ Partitioning keeps weekly git diffs tiny (only recent years change).
 | request_id | int | 311 `service_request_id`. **Primary key**, globally unique across partitions |
 | cartodb_id | int | upstream row id, informational only (it is *not* stable upstream) |
 | status | `open` \| `closed` | |
-| outcome | string | upstream `status_notes`, empty if null |
+| outcome | string | upstream `status_notes`, empty if null or while the request is open |
 | requested_at | ISO-8601 with offset | true instant |
 | closed_at | ISO-8601 with offset, or empty | empty when open **or** when closed but the city published no date |
 | updated_at | ISO-8601 with offset, or empty | |
@@ -33,12 +33,20 @@ Partitioning keeps weekly git diffs tiny (only recent years change).
 | neighborhood | string or empty | point-in-polygon against `data/ref/neighborhoods.geojson` |
 | area | string | from zipcode via `data/ref/zip_area.csv`; `Unknown` if none |
 | lat, lon | float (6 dp) or empty | empty when missing or outside Philadelphia |
-| media_key | string | see below. Required |
+| media_key | string | see below. Required, and permanent: once held it is never replaced, whatever upstream links to later |
 | photo_group | int | request_id of the first request that used this same photo (self if unique) |
 
 `media_key`: for `https://d17aqltn7cihbm.cloudfront.net/uploads/large_<32 hex>` it is the 32 hex chars.
 For `https://d21tc4b3k3r3vo.cloudfront.net/uploads/27412/requests/<file>` it is `s:<file>`.
-Any other URL is `u:<full url>`.
+Any other URL is `u:<full url>`. New requests are only taken if the photo is on a host in `PHOTO_HOSTS`
+(`pipeline/config.py`); the others are counted and reported by every run.
+
+Updates never lose ground: an upstream row with an older `updated_at` than ours is ignored, a blank never
+erases a held value, and a closed request only reopens if upstream says when. Requests that vanish
+upstream stay.
+
+`data/ingest_state.json`: `source`, `rows`, `data_as_of` (last run that changed the data), `last_checked`
+(renewed at least every 20 days by successful runs) and `last_failed` (the same for failing ones).
 
 ## 2. Vision scan: `data/vision/scan/YYYY.jsonl`
 

@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
+from pipeline.config import PHOTO_HOSTS
+
 ROOT = Path(__file__).resolve().parents[2]
 # Tests and trial runs point this at a scratch folder so they can never touch the real data.
 DATA = Path(os.environ.get("PHITI_DATA_DIR") or ROOT / "data")
@@ -21,7 +23,7 @@ VISION = DATA / "vision"
 CDN_NEW = "https://d17aqltn7cihbm.cloudfront.net/uploads/large_"
 CDN_OLD = "https://d21tc4b3k3r3vo.cloudfront.net/uploads/27412/requests/"
 # Photo URLs come from a public, user-fed API. Only ever fetch from the hosts the city uses.
-ALLOWED_HOSTS = {"d17aqltn7cihbm.cloudfront.net", "d21tc4b3k3r3vo.cloudfront.net", "philly311.file.force.com"}
+ALLOWED_HOSTS = PHOTO_HOSTS
 _HEX = re.compile(r"[0-9a-f]{32}\Z")
 
 csv.field_size_limit(10_000_000)

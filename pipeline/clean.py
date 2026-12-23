@@ -27,6 +27,10 @@ for that pattern.
 
 After conversion, request ids and request times increase together again, the 11 requests published
 under two clocks land on the same second, and closes fall in working hours all year round.
+
+`detect_clock` settles the clock of live data from three kinds of evidence, best first: requests whose
+true time we already hold; the calibration mark; and, only when a batch has neither, the hour of day
+people file requests, which is unreliable below about a thousand rows.
 """
 
 from __future__ import annotations
@@ -62,20 +66,27 @@ def clean_text(s: pd.Series) -> pd.Series:
 def clean_address(s: pd.Series) -> pd.Series:
     """Tidy text, unescape quotes, and give number ranges back the dash an old export turned into `?`."""
     out = clean_text(s).str.replace("\\'", "'", regex=False)
-    return out.str.replace(r"^(\d+)\?(\d+)(?= )", r"\1-\2", regex=True).astype(object)
+    # The city writes ranges with a hyphen in some years and a longer dash in others: one wall, one spelling.
+    return out.str.replace(r"(?<=\d)[\u2010-\u2015](?=\d)", "-", regex=True).str.replace(r"^(\d+)\?(\d+)(?= )", r"\1-\2", regex=True).astype(object)
 
 
 _OPEN_WORDS = {"open", "new", "submitted", "received", "acknowledged", "assigned", "in progress", "pending", "on hold", "reopened"}
 
 
-def clean_status(s: pd.Series) -> pd.Series:
-    """`open` or `closed`. A status nobody has seen before raises instead of being guessed at."""
+def clean_status(s: pd.Series, strict: bool = True) -> pd.Series:
+    """`open` or `closed`. A status nobody has seen before raises, or becomes '' if not `strict`."""
     raw = clean_text(s).str.lower()
     out = raw.mask(raw.isin(_OPEN_WORDS), "open").mask(raw.str.startswith("closed"), "closed")
-    unknown = sorted(set(out) - {"open", "closed"})
-    if unknown:
-        raise ValueError(f"unknown request status from upstream: {unknown[:5]}")
-    return out.astype(object)
+    unknown = ~out.isin(["open", "closed"])
+    if strict and unknown.any():
+        raise ValueError(f"unknown request status from upstream: {sorted(set(out[unknown]))[:5]}")
+    return out.mask(unknown, "").astype(object)
+
+
+def clean_id(s: pd.Series) -> pd.Series:
+    """Request number as Int64, <NA> where it is not one. `19466854.0` is the number 19466854."""
+    digits = clean_text(s).str.replace(r"\.0+$", "", regex=True)
+    return pd.to_numeric(digits.where(digits.str.fullmatch(r"[1-9]\d{0,14}").astype(bool), None)).astype("Int64")
 
 
 # -------------------------------------------------------------------------------------------- zip
@@ -134,6 +145,14 @@ def media_key(url: str) -> str:
     return f"u:{url}" if url else ""
 
 
+def photo_host(key: str) -> str:
+    """Host of a photo outside the two known image stores, '' for one inside them, '?' if not a web address."""
+    if not key.startswith("u:"):
+        return ""
+    m = re.match(r"^u:https?://([^/\s?#]+)/\S+$", key)
+    return m.group(1).lower() if m else "?"
+
+
 def media_url(key: str) -> str:
     """Inverse of `media_key`."""
     if key.startswith("s:"):
@@ -159,24 +178,28 @@ def unpack_media(packed: str) -> str:
 # ------------------------------------------------------------------------------------------- time
 
 
-def parse_printed(s: pd.Series) -> pd.Series:
-    """Printed timestamp -> naive datetime exactly as printed (the zone label is ignored)."""
+def parse_printed(s: pd.Series, strict: bool = True) -> pd.Series:
+    """Printed timestamp -> naive datetime exactly as printed (the zone label is ignored).
+
+    One that cannot be read raises, or becomes NaT if not `strict`.
+    """
     s = clean_text(s)
     out = pd.Series(pd.NaT, index=s.index, dtype="datetime64[us]")
     us = s.str.match(r"^\d{1,2}/\d{1,2}/\d{4} \d{1,2}:\d{2}$").astype(bool)
     iso = s.str.match(r"^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}").astype(bool)
+    errors = "raise" if strict else "coerce"
     if us.any():
-        out[us] = pd.to_datetime(s[us], format="%m/%d/%Y %H:%M").astype("datetime64[us]")
+        out[us] = pd.to_datetime(s[us], format="%m/%d/%Y %H:%M", errors=errors).astype("datetime64[us]")
     if iso.any():
         bad_zone = s[iso].str.contains(r"[+-]\d{2}:?\d{2}$") & ~s[iso].str.contains(r"\+00:?00$")
-        if bad_zone.any():
+        if strict and bad_zone.any():
             raise ValueError(f"unexpected UTC offset in upstream timestamp: {s[iso][bad_zone].iloc[0]!r}")
         out[iso] = (
-            pd.to_datetime(s[iso], format="ISO8601", utc=True)
+            pd.to_datetime(s[iso].mask(bad_zone, None), format="ISO8601", utc=True, errors=errors)
             .dt.tz_localize(None).astype("datetime64[us]").dt.floor("s")
         )
     unread = (s != "") & ~us & ~iso
-    if unread.any():
+    if strict and unread.any():
         raise ValueError(f"unreadable timestamp(s) from upstream: {s[unread].iloc[0]!r} (+{unread.sum() - 1})")
     return out
 
@@ -227,60 +250,106 @@ def clock_scores(printed: pd.Series) -> dict[str, float]:
     }
 
 
-def _histogram_clock(printed: pd.Series) -> str:
-    scores = clock_scores(printed)
-    return max(scores, key=scores.get)
+def histogram_clock(printed: pd.Series) -> str:
+    """The clock the hour-of-day histogram clearly speaks for, or '' when it does not.
+
+    People also file whole evenings of reports in one go, so small samples mislead badly: over every run
+    of consecutive requests we hold, the wrong clock leads by up to 0.89 at 300 rows and 0.48 at 600, but
+    never by more than 0.04 at 1,000.
+    """
+    printed = printed.dropna()
+    if len(printed) < 1000:
+        return ""
+    (first, best), (_, second) = sorted(clock_scores(printed).items(), key=lambda kv: -kv[1])[:2]
+    return first if best - second >= 0.1 else ""
 
 
-def detect_clock(requested: pd.Series, expected: pd.Series, known: pd.Series | None = None, min_rows: int = 150) -> pd.DataFrame:
-    """Which clock was each part of a batch printed in? One row per calibration mark found.
+SAME = pd.Timedelta(minutes=2)  # some held times have lost their seconds
+MIN_VOTES = 5
 
-    The mark alone proves nothing, because the city may change how it writes due dates. Two witnesses
-    decide: the hour-of-day histogram of requests (needs `min_rows` rows), and, where the true instant of
-    a request is already `known`, how far its printed time has moved. `sure` is False when they
-    contradict each other, or when they call a shift that the mark does not confirm.
+
+def _vote(clocks: pd.Series) -> str:
+    """The clock at least four in five rows agree on, '' if there is none or there are too few rows."""
+    share = clocks[clocks != ""].value_counts(normalize=True)
+    return share.index[0] if (clocks != "").sum() >= MIN_VOTES and share.iloc[0] >= 0.8 else ""
+
+
+def _clock_of_known(printed: pd.Series, known: pd.Series) -> pd.Series:
+    """Per row, the clock under which the printed time is the true one we hold; '' if none or not held."""
+    out = pd.Series("", index=printed.index, dtype=object)
+    for c in CLOCKS:
+        out[(out == "") & ((to_instant(printed, c) - known).abs() <= SAME)] = c
+    return out
+
+
+def detect_clock(requested: pd.Series, expected: pd.Series, known: pd.Series | None = None) -> tuple[pd.Series, pd.Series, int]:
+    """Clock of every row of a batch, on what evidence, and how many known requests fit no clock at all.
+
+    `known` holds the true filing time of requests we already have. A new request takes its clock from
+
+    1. known requests with the same calibration mark, which show when the city merely changed the way it
+       writes due dates;
+    2. its own mark;
+    3. having no mark: from new requests that do have one, else from known requests without one, else from
+       the rest of the batch;
+    4. the hour-of-day histogram, only when nothing above says anything.
     """
     marks = clock_from_expected(expected)
-    out = []
-    for mark, t in requested.dropna().groupby(marks):
-        histogram = _histogram_clock(t) if len(t) >= min_rows else ""
-        moved = ""
-        if known is not None:
-            hours = (t.dt.tz_localize("UTC") - known[t.index]).dt.total_seconds().dropna() / 3600
-            if len(hours) >= 30:
-                mid = hours.median()
-                moved = "wall" if -5.05 < mid < -3.95 else "double" if 3.95 < mid < 5.05 else "utc" if abs(mid) < 0.05 else "?"
-        votes = {histogram, moved} - {""}
-        clock = histogram or moved.replace("?", "") or "utc"
-        sure = len(votes) <= 1 and "?" not in votes and (clock == "utc" or clock == mark or len({histogram, moved}) == 1)
-        # Uniform marks could hide a shifted stretch, so every large quarter is also looked at alone.
-        if sure and clock == "utc":
-            for _, g in t.groupby(t.dt.year * 10 + t.dt.quarter):
-                if len(g) >= min_rows and (found := _histogram_clock(g)) != "utc":
-                    clock, sure = found, False
-                    break
-        out.append((mark, len(t), histogram, moved, clock, sure))
-    return pd.DataFrame(out, columns=["mark", "rows", "histogram", "moved", "clock", "sure"])
+    basis = pd.Series("", index=requested.index, dtype=object)
+    known = pd.Series(pd.NaT, index=requested.index, dtype=UTC_DTYPE) if known is None else known
+    held = known.notna() & requested.notna()
+    proven = _clock_of_known(requested, known)
+    clock = proven.copy()
+    basis[proven != ""] = "known requests"
+
+    def settle(rows: pd.Series, verdict, why: str) -> None:
+        rows = rows & (clock == "")
+        clock[rows] = verdict[rows] if isinstance(verdict, pd.Series) else verdict
+        basis[rows & (clock != "")] = why
+
+    for m in CLOCKS:
+        settle(marks == m, _vote(proven[marks == m]), "known requests")
+        settle(marks == m, m, "due dates")
+    blank, dated = marks == "", (marks != "") & ~held
+    if _vote(clock[dated]):  # the nearest one filed before, should the clock have changed in between
+        in_order = clock.where(dated, "")[requested.sort_values(kind="stable").index]
+        settle(blank, fill_clock(in_order).reindex(clock.index), "due dates of similar requests")
+    settle(blank, _vote(proven[blank]), "known requests")
+    if (clock != "").any():
+        settle(blank, clock[clock != ""].mode()[0], "the rest of the batch")
+    settle(blank, histogram_clock(requested), "hours of the day")
+    settle(blank, "utc", "nothing but the label")
+    return clock, basis, int((held & (proven == "")).sum())
 
 
-def close_clock(closed: pd.Series, updated_at: pd.Series, clock: pd.Series, min_rows: int = 50) -> pd.Series:
+def close_clock(closed: pd.Series, updated_at: pd.Series, clock: pd.Series, known: pd.Series | None = None, min_rows: int = 50) -> pd.Series:
     """Clock of the printed close dates, which need not be that of the rest of the row.
 
-    Closing a request normally updates it in the same minute, so the right clock is the one under which
-    closes land on `updated_at` (true instants). Decided per quarter; a quarter with too few closes, or
-    where later edits have overwritten the update stamps, keeps the clock of its rows.
+    Decided per quarter. Close dates we already hold (`known`) settle it where there are some. Otherwise,
+    closing a request normally updates it in the same minute, so the right clock is the one under which
+    closes land on `updated_at` (true instants). A quarter with too little evidence follows the nearest
+    one that has some, and the clock of its rows if none has.
     """
     out = clock.copy()
-    for (c, _), t in closed.dropna().groupby([clock, closed.dt.year * 10 + closed.dt.quarter]):
-        if len(t) < min_rows:
-            continue
-        share = {
-            k: ((to_instant(t, k) - updated_at[t.index]).abs() <= pd.Timedelta(minutes=6)).mean() for k in CLOCKS
-        }
-        best = max(share, key=share.get)
-        if best != c and share[best] >= 0.3:
-            out[t.index] = best
-    return out
+    proven = pd.Series("", index=closed.index, dtype=object) if known is None else _clock_of_known(closed, known)
+    quarter = closed.dt.year * 4 + closed.dt.quarter
+    for c in clock[closed.notna()].unique():
+        verdicts, thin = {}, []
+        for q, t in closed[clock == c].dropna().groupby(quarter):
+            best = _vote(proven[t.index])
+            if not best and len(t) >= min_rows:
+                share = {k: ((to_instant(t, k) - updated_at[t.index]).abs() <= pd.Timedelta(minutes=6)).mean() for k in CLOCKS}
+                top = max(share, key=share.get)
+                best = top if share[top] >= 0.3 else ""
+            if best:
+                verdicts[q] = best
+                out[t.index] = best
+            else:
+                thin.append((q, t.index))
+        for q, rows in thin:
+            if verdicts:
+                out[rows] = verdicts[min(verdicts, key=lambda v: (abs(v - q), v))]
+    return out.where(proven == "", proven)
 
 
 def days_between(requested: pd.Series, closed: pd.Series) -> pd.Series:
@@ -319,7 +388,9 @@ def enforce_rules(df: pd.DataFrame) -> pd.DataFrame:
     df = df.copy()
     is_open = df.status == "open"
     df.loc[is_open, "closed_at"] = pd.NaT
-    df.loc[df.closed_at < df.requested_at, "closed_at"] = pd.NaT  # impossible, so not a real date
+    impossible = df.closed_at < df.requested_at
+    df.loc[impossible, "closed_at"] = pd.NaT
+    df.loc[impossible, "days_to_close"] = np.nan
     exact = days_between(df.requested_at, df.closed_at)
     df["days_to_close"] = exact.where(df.closed_at.notna(), df.days_to_close).where(~is_open)
     return df

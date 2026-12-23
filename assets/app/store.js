@@ -358,13 +358,28 @@ export async function similar(r) {
 export const loadHoods = async () => (db.hoodGeo ||= await getJSON(db.man.files?.neighborhoods || 'neighborhoods.json'));
 
 /**
- * The last month whose volume looks normal. The feed thins out before it stops, and a gap in the
- * records must not read as a drop in graffiti.
+ * Months in which the city published almost no photos: under a quarter of what the year before had, as
+ * from February to November 2026. That is a hole in its feed, not a quiet street, and the site says so.
  */
-export function lastSolidMonth() {
-  const n = new Uint32Array(db.months);
+let thin;
+export function thinMonths() {
+  if (thin) return thin;
+  const n = new Uint32Array(db.months), found = new Set(), usual = [];
+  if (!db.complete || db.failed) return found;
   for (let r = 0; r < db.N; r++) if (db.mo[r] >= 0 && db.first[r] === -1) n[db.mo[r]]++;
-  for (let m = db.months - 2; m > 24; m--) if (n[m] >= 0.5 * median(n.slice(m - 24, m))) return m;
+  for (let m = 0; m < db.months; m++) {
+    if (usual.length >= 24 && m < db.months - 1 && n[m] < 0.25 * median(usual.slice(-12))) found.add(m);
+    else if (n[m]) usual.push(n[m]);
+  }
+  return thin = found;
+}
+/** The same as stretches of months: [[first, last], …]. */
+export const gaps = () => [...thinMonths()].reduce((a, m) => { if (a.at(-1)?.[1] === m - 1) a.at(-1)[1] = m; else a.push([m, m]); return a; }, []);
+
+/** The last month of the newest two full years without such a hole, so that they can be compared. */
+export function lastSolidMonth() {
+  const bad = thinMonths();
+  for (let m = db.months - 2, run = 0; m > 0; m--) if (bad.has(m)) run = 0; else if (++run === 24) return m + 23;
   return db.months - 2;
 }
 

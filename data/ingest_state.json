@@ -1,30 +1,6 @@
 {
- "source": "legacy migration",
- "data_as_of": "2026-05-25T01:03:13+00:00",
- "rows": 101436,
- "migration": {
-  "legacy_rows": 99795,
-  "timestamps_by_clock": {
-   "double": 1565,
-   "utc": 8234,
-   "wall": 89996
-  },
-  "open_rows_with_close_date_cleared": 27,
-  "placeholder_outcomes_cleared": 786,
-  "media_urls_repaired": 4,
-  "recovered_blank_zip": 1445,
-  "recovered_reset": 208,
-  "zips_truncated": 3977,
-  "zips_restored_from_original": 3490,
-  "zips_restored_from_geography": 486,
-  "zips_unresolved": 1,
-  "recovered_blank_zip_filled": 1245,
-  "recovered_blank_zip_unresolved": 204,
-  "closed_without_date": 30617,
-  "closed_without_date_whole_days_known": 30617,
-  "duplicate_requests_removed": 12,
-  "rows": 101436,
-  "photos": 98492,
-  "photo_reuse_rows": 2944
- }
+ "source": "full ingest",
+ "data_as_of": "2026-12-23T19:40:41Z",
+ "rows": 102542,
+ "last_checked": "2026-12-23T19:40:41Z"
 }

@@ -1,7 +1,7 @@
 // Trends: how long graffiti lasts, where it goes up, when people report it. Everything follows the filters.
 // Open requests are always counted in "how long": the city closes the easy ones first, so leaving
 // the open ones out would make every recent year look fast.
-import { db, st, linkTo, halfLife, select, lastSolidMonth, hoodName, hasFilters } from './store.js';
+import { db, st, linkTo, halfLife, select, lastSolidMonth, gaps, hoodName, hasFilters } from './store.js';
 import { h, s, num, pct, plural, typical, showTip, hideTip, street, monthLabel, fitted } from './ui.js';
 import { topWalls, wallList } from './context.js';
 
@@ -18,7 +18,7 @@ export function mount(root) {
       root.replaceChildren(
         h('section', { class: 'page-head' },
           h('h1', { class: 'tall' }, `${scope ? `${scope}: ` : ''}${half != null ? `half closed in ${typical(half)}` : 'over half still open'}`),
-          h('div', null, h('p', null, `Based on ${plural(rows.length, 'photo')}${hasFilters() ? ' matching your filters' : ''}. Use the filters or the drips above to change what is counted.`))),
+          h('div', null, h('p', null, `Based on ${plural(rows.length, 'photo')}${hasFilters() ? ' matching your filters' : ''}. Use the filters or the drips above to change what is counted.`), gapNote())),
         h('div', { class: 'charts' },
           known.length > 20 && card('How long it stays up', `Share of requests still open, by days since the report. ${counted(rows, open)}`, fitted((w) => survival(known, open, half, w)), 'wide'),
           card('Where it goes up', 'Photos by neighborhood', hoodBars(rows)),
@@ -116,6 +116,13 @@ function speedChart(yrs, pts, W) {
 
 const WINDOW = 12;
 /** The latest full year of data, ending with the last month that looks complete. */
+/** Holes in the city's feed inside the chosen dates, in words. */
+function gapNote() {
+  const g = gaps().filter(([a, b]) => b >= (st.from ?? 0) && a <= (st.to ?? db.months));
+  if (!g.length) return null;
+  const list = g.map(([a, b]) => (a === b ? `in ${monthLabel(a)}` : `from ${monthLabel(a)} to ${monthLabel(b)}`)).join(' and ');
+  return h('p', { class: 'fine' }, `The city published almost no photos ${list}. Those months look quiet, but that says nothing about the walls.`);
+}
 const span = () => { const end = lastSolidMonth(); return [end - WINDOW + 1, end]; };
 const changeNote = () => { const [a, b] = span(); return `Photos from ${monthLabel(a)} to ${monthLabel(b)}, against the year before`; };
 function change() {

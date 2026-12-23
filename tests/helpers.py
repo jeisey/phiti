@@ -22,6 +22,8 @@ def canonical(*rows: dict) -> pd.DataFrame:
         row = {**BASE, "request_id": 1000 + i, "cartodb_id": 1 + i, "media_key": f"{i:032x}", **r}
         if row["status"] == "open":
             row["closed_at"], row["outcome"] = None, ""
+        if "updated_at" not in r:
+            row["updated_at"] = row["closed_at"] or row["requested_at"]
         out.append(row)
     df = pd.DataFrame(out)
     for c in config.TIME_COLUMNS:
@@ -35,7 +37,7 @@ def canonical(*rows: dict) -> pd.DataFrame:
 def upstream(**over) -> dict:
     """One row as the CARTO API returns it."""
     return {
-        "cartodb_id": 1, "objectid": 45, "service_request_id": 1000, "status": "Closed", "status_notes": "Issue Resolved",
+        "cartodb_id": 1, "service_request_id": 1000, "status": "Closed", "status_notes": "Issue Resolved",
         "requested_datetime": "2024-10-01T14:00:00Z", "updated_datetime": "2024-10-03T14:00:10Z",
         "expected_datetime": "2024-10-10T00:00:00Z", "closed_datetime": "2024-10-03T14:00:00Z",
         "address": "1500 MARKET ST", "zipcode": "19102", "media_url": clean.media_url("0" * 32),

@@ -89,30 +89,65 @@ def printed_batch(clock: str, n: int = 2000, start="2024-01-08", seed=0):
     return utc + pd.Timedelta(hours=shift), due + pd.Timedelta(hours=shift), true
 
 
+def clocks(*args, **kw):
+    clock, basis, moved = clean.detect_clock(*args, **kw)
+    return set(clock), set(basis), moved
+
+
+@pytest.mark.parametrize("n", [1, 60, 2000])
 @pytest.mark.parametrize("clock", clean.CLOCKS)
-def test_batch_clock_is_detected(clock):
-    printed, due, _ = printed_batch(clock)
-    got = clean.detect_clock(printed, due)
-    assert got.clock.unique().tolist() == [clock] and got.sure.all()
+def test_due_dates_give_the_clock_however_small_the_batch(clock, n):
+    printed, due, _ = printed_batch(clock, n=n)
+    assert clocks(printed, due) == ({clock}, {"due dates"}, 0)
 
 
-def test_a_new_due_date_convention_alone_is_not_an_alarm():
-    printed, due, _ = printed_batch("utc")
-    got = clean.detect_clock(printed, due + pd.Timedelta(hours=5))
-    assert got.clock.tolist() == ["utc"] and got.sure.all()
+def test_known_requests_overrule_due_dates():
+    """The city starts writing due dates as local midnight. Held requests show that the times are fine."""
+    printed, due, true = printed_batch("utc", n=40)
+    known = true.where(true.index < 20)
+    assert clocks(printed, due + pd.Timedelta(hours=5), known) == ({"utc"}, {"known requests"}, 0)
 
 
-def test_shift_without_a_matching_mark_is_unsure():
+def test_hours_of_the_day_never_overrule_better_evidence():
+    printed, due, true = printed_batch("wall")
+    assert clean.histogram_clock(printed) == "wall"
+    assert clocks(printed, due + pd.Timedelta(hours=5))[0] == {"utc"}  # marks say utc
+    evening = pd.Series(pd.Timestamp("2018-01-20T02:00") + pd.to_timedelta(np.arange(900) % 120, "min")).astype("datetime64[us]")
+    none = pd.Series(pd.NaT, index=evening.index, dtype="datetime64[us]")
+    scores = clean.clock_scores(evening)
+    assert max(scores, key=scores.get) != "utc"  # what used to stop the import on 15 days of 2018
+    assert clocks(evening, none, evening.dt.tz_localize("UTC").astype(clean.UTC_DTYPE)) == ({"utc"}, {"known requests"}, 0)
+    assert clocks(evening, none) == ({"utc"}, {"nothing but the label"}, 0)
+
+
+def test_hours_of_the_day_decide_when_there_is_nothing_else():
     printed, _, _ = printed_batch("wall")
-    _, due, _ = printed_batch("utc")
-    got = clean.detect_clock(printed, due)
-    assert got.clock.tolist() == ["wall"] and not got.sure.any()
+    none = pd.Series(pd.NaT, index=printed.index, dtype="datetime64[us]")
+    assert clocks(printed, none) == ({"wall"}, {"hours of the day"}, 0)
+    assert clocks(printed[:900], none[:900]) == ({"utc"}, {"nothing but the label"}, 0)
 
 
-def test_small_batch_is_judged_by_requests_already_known():
-    printed, due, true = printed_batch("wall", n=60)
-    got = clean.detect_clock(printed, due, known=true)
-    assert got.clock.tolist() == ["wall"] and got.sure.all()
+@pytest.mark.parametrize("known_too", [True, False])
+def test_rows_without_a_due_date_follow_the_rest_of_the_batch(known_too):
+    printed, due, true = printed_batch("wall", n=300)
+    due[::12] = pd.NaT
+    got, basis, _ = clocks(printed, due, true.where(true.index % 5 != 0) if known_too else None)
+    assert got == {"wall"} and "nothing but the label" not in basis
+
+
+def test_unmarked_rows_split_where_the_clock_changed():
+    """Held requests still in UTC, new ones in wall-clock time: new rows without a due date are new rows."""
+    old, old_due, old_true = printed_batch("utc", n=200, start="2024-01-08")
+    new, new_due, _ = printed_batch("wall", n=40, start="2024-04-08", seed=1)
+    new_due[::4] = old_due[::4] = pd.NaT
+    join = lambda a, b: pd.concat([a, b], ignore_index=True)  # noqa: E731
+    clock, _, _ = clean.detect_clock(join(old, new), join(old_due, new_due), join(old_true, pd.Series(pd.NaT, index=new.index, dtype=clean.UTC_DTYPE)))
+    assert set(clock[:200]) == {"utc"} and set(clock[200:]) == {"wall"}
+
+
+def test_known_requests_that_fit_no_clock_are_counted():
+    printed, due, true = printed_batch("utc", n=50)
+    assert clocks(printed + pd.Timedelta(hours=9), due, true)[2] == 50
 
 
 def test_unreadable_or_offset_timestamps_raise():
@@ -191,6 +226,7 @@ def test_text_whitespace_and_nulls():
 
 
 def test_address_range_gets_its_dash_back():
+    assert clean.clean_address(S("1933\u20131999 S 18th St")).tolist() == ["1933-1999 S 18th St"]
     assert clean.clean_address(S("1301?1373 S  Carlisle St", "2726 GERMANTOWN AVE - ??", "Elfreth\\'s Alley")).tolist() == [
         "1301-1373 S Carlisle St", "2726 GERMANTOWN AVE - ??", "Elfreth's Alley"]
 
@@ -209,6 +245,14 @@ def test_close_dates_on_a_clock_of_their_own(closes_in, rows_in):
     found = clean.close_clock(closed, clean.to_instant(updated, clock), clock, min_rows=5)
     assert set(found) == {closes_in}
     assert (clean.to_instant(closed, found) == true).all()
+
+
+def test_close_clock_learns_from_held_closes_and_from_its_neighbours():
+    true, closed, updated, clock = close_batch(120)
+    updated = updated + pd.Timedelta(days=30)  # later edits have overwritten the update stamps
+    known = true.where(true.index < 40)
+    found = clean.close_clock(closed, clean.to_instant(updated, clock), clock, known)
+    assert set(found) == {"utc"}
 
 
 def test_close_clock_needs_evidence():

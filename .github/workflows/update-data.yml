@@ -11,10 +11,14 @@ on:
         type: boolean
         default: false
       clock:
-        description: "Timestamps: trust the API's UTC, or convert if it is shown to be wrong"
+        description: "Timestamps found not to be in UTC: convert (auto), stop (utc), or never check (trust)"
         type: choice
-        options: [utc, auto]
-        default: utc
+        options: [auto, utc, trust]
+        default: auto
+      accept_losses:
+        description: Go ahead even if many closed requests would reopen
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -30,7 +34,8 @@ jobs:
     env:
       BRANCH: ${{ github.event.repository.default_branch }}
       FULL: ${{ inputs.full || github.event.schedule == '41 7 * * 0' }}
-      CLOCK: ${{ inputs.clock || 'utc' }}
+      CLOCK: ${{ inputs.clock || 'auto' }}
+      ACCEPT_LOSSES: ${{ inputs.accept_losses || 'false' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -45,7 +50,11 @@ jobs:
       - run: pip install -r pipeline/requirements.txt
 
       - name: Ingest
-        run: python -m pipeline ingest --clock "$CLOCK" $([ "$FULL" = true ] && echo --full)
+        run: |
+          flags=(--clock "$CLOCK")
+          if [ "$FULL" = true ]; then flags+=(--full); fi
+          if [ "$ACCEPT_LOSSES" = true ]; then flags+=(--accept-losses); fi
+          python -m pipeline ingest "${flags[@]}"
 
       # Old data is reported here but fails the run only at the very end, so that whatever did
       # arrive is still published.
@@ -56,7 +65,18 @@ jobs:
         run: python -m pipeline build
 
       - name: Commit
+        id: commit
         run: .github/scripts/commit_data.sh "Update data" data/requests data/ingest_state.json
 
       - name: Check freshness
         run: python -m pipeline validate --only-freshness
+
+      # GitHub switches schedules off after 60 days without a commit, which is how the old job died
+      # unnoticed. A failing run therefore leaves a dated trace every 20 days. It still counts as failed.
+      - name: Keep the schedule alive
+        if: failure() && steps.commit.outcome == 'skipped'
+        run: |
+          git reset -q --hard
+          git clean -fdq data site-data
+          python -m pipeline heartbeat
+          .github/scripts/commit_data.sh "Update data: still failing, see Actions" data/ingest_state.json

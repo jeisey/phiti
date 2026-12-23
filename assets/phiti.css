@@ -87,6 +87,7 @@ button { cursor: pointer; }
 .drip { fill: var(--ink); transition: fill .15s; }
 .drip.in { fill: var(--red); }
 .drip.out { fill: color-mix(in srgb, var(--ink) 24%, var(--wall)); }
+.gap { stroke: var(--ink-2); stroke-width: 2; stroke-dasharray: 2 4; }
 .year { font: 500 12px var(--sans); fill: var(--ink-2); }
 .playhead { fill: var(--red); }
 

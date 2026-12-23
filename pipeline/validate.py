@@ -80,13 +80,14 @@ def run_checks(df: pd.DataFrame, as_of: pd.Timestamp | None = None, hood_names: 
     share("closed_undated", closed & df.days_to_close.isna(), 0.05, "closed requests have no known close date or duration", int(closed.sum()))
     share("closed_to_the_day", whole, 0.05, "closed requests have a duration known only to the day; a full refresh from the city fixes this", int(closed.sum()))
     out.append(_clock_check(df))
-    closes = df.closed_at[real].dt.tz_convert(config.LOCAL_TZ)
-    by_year = closes.dt.hour.between(6, 18).groupby(closes.dt.year).agg(["mean", "size"])
-    by_year = by_year[by_year["size"] >= 200]["mean"]
-    worst = "" if by_year.empty else f"; the lowest year is {by_year.idxmin()} with {by_year.min():.1%}"
+    # Hours in which anything was closed, each counted once: a bulk close at midnight is one hour, not
+    # thousands of closes, while a clock 4-5 h off moves all of them.
+    hours = df.closed_at[real].dt.tz_convert(config.LOCAL_TZ).dt.floor("h").drop_duplicates()
+    by_year = hours.dt.hour.between(6, 18).groupby(hours.dt.year).agg(["mean", "size"])
+    by_year = by_year[by_year["size"] >= 50]["mean"]
     lowest = 1.0 if by_year.empty else by_year.min()
-    # Below 95% is worth a look (closes 4-5 h off for most of a year give 90%); below 80% is a clock fault.
-    add("closes_in_working_hours", ERROR if lowest < 0.8 else WARN, lowest >= 0.95, f"cleanup crews work days, and {closes.dt.hour.between(6, 18).mean() if len(closes) else 1:.1%} of closes are logged between 6 am and 7 pm{worst} (at least 95% expected)")
+    worst = "" if by_year.empty else f"; the lowest year is {by_year.idxmin()} with {lowest:.1%}"
+    add("closes_in_working_hours", WARN, lowest >= 0.90, f"cleanup crews work days, and {hours.dt.hour.between(6, 18).mean() if len(hours) else 1:.1%} of the hours in which requests were closed lie between 6 am and 7 pm{worst} (at least 90% expected)")
 
     # --- place
     shaped = df.zipcode.str.fullmatch(r"\d{5}").astype(bool) | (df.zipcode == "")
@@ -106,27 +107,41 @@ def run_checks(df: pd.DataFrame, as_of: pd.Timestamp | None = None, hood_names: 
 
     # --- currency
     newest = df.requested_at.max()
-    stale_after = pd.Timedelta(days=config.STALE_AFTER_DAYS)
-    fresh = as_of - newest <= stale_after
-    add(FRESHNESS, ERROR, fresh, f"newest request is from {newest.tz_convert(config.LOCAL_TZ):%Y-%m-%d}; "
-        + (f"within {config.STALE_AFTER_DAYS} days" if fresh else f"older than {config.STALE_AFTER_DAYS} days"))
+    age, warn, stop = as_of - newest, config.STALE_AFTER_DAYS, config.STOPPED_AFTER_DAYS
+    fresh, stopped = age <= pd.Timedelta(days=warn), age > pd.Timedelta(days=stop)
+    add(FRESHNESS, ERROR if stopped or fresh else WARN, fresh, f"newest request is from {newest.tz_convert(config.LOCAL_TZ):%Y-%m-%d}; "
+        + (f"within {warn} days" if fresh else f"older than {stop if stopped else warn} days"))
     out.append(_volume_check(local))
     share("open_requests_plausible", opened & (df.requested_at < newest - pd.Timedelta(days=180)), 0.02, "requests are still marked open after 180 days, so many were probably closed since")
     return out
 
 
 def _clock_check(df: pd.DataFrame) -> Check:
-    """The hour-of-day histogram must say every quarter is in true time, not shifted by 4-5 hours."""
-    t = df.requested_at.dt.tz_localize(None)
-    quarters = df.requested_at.dt.year * 10 + df.requested_at.dt.quarter
-    wrong, seen = [], 0
-    for q, g in t.groupby(quarters):
-        if len(g) >= 150:
-            seen += 1
-            scores = clean.clock_scores(g)
-            if max(scores, key=scores.get) != "utc":
-                wrong.append(f"{q // 10}Q{q % 10}")
-    return Check("clock_consistent", ERROR, not wrong, f"reports arrive at believable hours of the day in all {seen} quarters tested" if not wrong else f"times look shifted by several hours in {', '.join(wrong)}")
+    """Is every quarter in true time, not shifted by 4-5 hours? Two witnesses, see clean.py.
+
+    Due dates are midnight UTC unless the row was shifted, or the city changed the way it writes them. The
+    hour of day people file requests is a fair witness only for a large quarter. So it takes both, or the
+    hours alone where there are no due dates, to call it an error; one against the other is a warning.
+    """
+    filed, marks = df.requested_at.dt.tz_localize(None), clean.clock_from_expected(df.expected_at.dt.tz_localize(None))
+    wrong, doubtful, seen = [], [], 0
+    for q, t in filed.groupby(df.requested_at.dt.year * 10 + df.requested_at.dt.quarter):
+        mark = marks[t.index]
+        mark = mark[mark != ""]
+        due = mark.mode()[0] if len(mark) >= 20 else ""
+        hours = clean.histogram_clock(t)
+        seen += bool(due or hours)
+        name = f"{q // 10}Q{q % 10}"
+        off_due, off_hours = due not in ("", "utc"), hours not in ("", "utc")
+        if off_hours and (off_due or not due):
+            wrong.append(name)
+        elif off_hours or (off_due and not hours):
+            doubtful.append(name)
+    if wrong:
+        return Check("clock_consistent", ERROR, False, f"times look shifted by several hours in {', '.join(wrong)}")
+    if doubtful:
+        return Check("clock_consistent", WARN, False, f"times may be shifted by several hours in {', '.join(doubtful)}: due dates and hour of day disagree")
+    return Check("clock_consistent", ERROR, True, f"due dates and the hour of the day put all {seen} quarters tested in the right time zone")
 
 
 def _volume_check(local: pd.Series) -> Check:

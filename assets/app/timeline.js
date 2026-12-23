@@ -1,6 +1,6 @@
 // The drip timeline: reports per month, hanging from the header like wet paint.
 // Drag to choose dates, click a drip for one month, click again to clear.
-import { db, st, res, on, go } from './store.js';
+import { db, st, res, on, go, gaps, thinMonths } from './store.js';
 import { s, h, num, monthLabel, showTip, hideTip, reduced } from './ui.js';
 
 const el = document.getElementById('timeline');
@@ -11,6 +11,7 @@ export function initTimeline() {
   svg = s('svg', { role: 'img', 'aria-label': 'Reports per month' });
   el.append(svg);
   on('results', () => draw(true));
+  on('complete', () => { build(); });
   new ResizeObserver(() => { if (el.clientWidth !== W || el.clientHeight !== H) build(); }).observe(el);
   el.addEventListener('pointerdown', down);
   el.addEventListener('pointermove', move);
@@ -38,6 +39,8 @@ function build() {
     if (W - x < 34) continue;
     svg.append(s('text', { x: x + 2, y: H - 4, class: 'year' }, W < 620 ? `’${String(y).slice(2)}` : y));
   }
+  // Where the city published almost no photos, a dashed line stands in for the missing drips.
+  for (const [a, b] of gaps()) if (b > a) svg.append(s('path', { class: 'gap', d: `M${X(a) + 2},5H${X(b + 1) - 2}` }));
   playhead = svg.appendChild(s('path', { class: 'playhead', hidden: true }));
   heights = new Array(db.months).fill(0);
   draw(true);
@@ -90,7 +93,7 @@ function move(e) {
   const n = drag?.moved
     ? res.byMonth.slice(Math.min(drag.a, drag.b), Math.max(drag.a, drag.b) + 1).reduce((x, y) => x + y, 0)
     : res.byMonth?.[m] ?? 0;
-  showTip(e.clientX, r.bottom + 40, h('strong', null, label), `${num(n)} ${n === 1 ? 'photo' : 'photos'}`);
+  showTip(e.clientX, r.bottom + 40, h('strong', null, label), `${num(n)} ${n === 1 ? 'photo' : 'photos'}`, !drag?.moved && thinMonths().has(m) && 'The city published almost no photos this month');
 }
 function up() {
   if (!drag) return;

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import random
+import re
 import time
 from collections.abc import Iterator
 
@@ -44,8 +45,9 @@ class Carto:
             except requests.RequestException as e:
                 problem = f"{type(e).__name__}: {e}"
             else:
-                # CARTO reports a statement timeout as a 4xx, but it is a matter of load, not of the query.
-                slow = r.status_code >= 400 and "timeout" in (r.text or "").lower()
+                # CARTO reports a statement timeout as a 4xx, or even inside a 200, but it is a matter of
+                # load, not of the query.
+                slow = r.status_code >= 400 and _overloaded(r.text)
                 if r.status_code >= 500 or r.status_code in _RETRY_STATUS or slow:
                     problem = f"HTTP {r.status_code}: {_body(r)}"
                     wait = _retry_after(r)
@@ -59,6 +61,8 @@ class Carto:
                     else:
                         if not isinstance(payload, dict):
                             problem = f"unexpected response shape: {_body(r)}"
+                        elif payload.get("error") and _overloaded(payload["error"]):
+                            problem = f"HTTP 200 with an error: {_body(r)}"
                         elif payload.get("error"):
                             raise CartoError(f"CARTO error: {payload['error']}\nSQL: {sql[:500]}")
                         elif not isinstance(payload.get("rows"), list):
@@ -94,8 +98,17 @@ class Carto:
                 return
 
 
+def _overloaded(message) -> bool:
+    return bool(re.search(r"timeout|timed out|platform's limits|rate limit", str(message or ""), re.IGNORECASE))
+
+
 def _body(r) -> str:
-    return " ".join((r.text or "").split())[:300] or "(empty body)"
+    """The start of a response, for messages. Of a web page (from a proxy, or for maintenance), its words."""
+    text, what = r.text or "", ""
+    if re.match(r"\s*<(!doctype html|html|head|body)", text, re.IGNORECASE):
+        what = "a web page saying: "
+        text = re.sub(r"(?is)<(script|style)\b.*?</\1>|<!--.*?-->|<[^>]*>", " ", text)
+    return what + (" ".join(text.split())[:300] or "(nothing)")
 
 
 def _retry_after(r) -> float | None:

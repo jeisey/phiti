@@ -165,6 +165,10 @@ await Promise.all([
     const read = async (hash) => { await open(p, hash); await p.waitForSelector('.updown'); return p.locator('.updown').textContent(); };
     const all = await read('#/trends'); await p.goto('about:blank');
     assert(await read('#/trends?from=2025-01') === all, 'the comparison changed with the dates');
+    if (man.data_through > '2026-12') {
+      assert(/almost no photos from Feb 2026 to Nov 2026/.test(await p.locator('.page-head').textContent()), 'say that the city stopped publishing photos');
+      assert(!/2026/.test((await p.locator('.card', { hasText: 'Heating up' }).textContent()).replace('Jan 2026', '')), 'compare full years, not the hole in the feed');
+    }
   }),
   run('broken links: bad months, unknown styles, script in a field', desktop, async (p) => {
     await open(p, '#/wall?from=2013-05&to=2020-13&theme=nope&q=%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E');
