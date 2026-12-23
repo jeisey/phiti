@@ -27,7 +27,7 @@ Partitioning keeps weekly git diffs tiny (only recent years change).
 | closed_at | ISO-8601 with offset, or empty | empty when open **or** when closed but the city published no date |
 | updated_at | ISO-8601 with offset, or empty | |
 | expected_at | ISO-8601 with offset, or empty | the city's SLA target |
-| days_to_close | float (2 dp) or empty | only when `closed_at` is real. NEVER imputed from today's date |
+| days_to_close | float (2 dp) or empty | from `closed_at` when it is real. When `closed_at` is empty but the city's own export gave the duration in whole days, that whole number (rounded down). NEVER imputed from today's date |
 | address | string | trimmed, whitespace collapsed |
 | zipcode | 5-digit string or empty | repaired, never truncated |
 | neighborhood | string or empty | point-in-polygon against `data/ref/neighborhoods.geojson` |
@@ -55,7 +55,18 @@ request), sorted by `k`. Append/replace only: a key is re-scanned only when `mv`
 `b` is normalised 0–1. `th` holds theme scores (ids from the taxonomy in §4), `q` is 0–1 visual
 interest ("not junk"). `th`/`q` are absent if the image model was not available for that run.
 
+Optional keys, which consumers may ignore: a read may carry `"a":[["OTHER READING",0.31],…]`, the
+runners-up when several readings of the same lettering disagreed; `gone` and `error` rows may carry
+`er` (cause) and `error` rows `tr` (tries so far).
+
+These files are public too, so personal data and slurs (§5) are cut from `t` and `a` at scan time.
+`[]` in `t` marks where something was cut.
+
 `data/vision/emb/YYYY.npz`: `keys` (unicode array) and `vecs` (int8, n×96) for similarity.
+
+`data/vision/projection.npz` (the fixed projection down to 96 dimensions) and
+`data/vision/calibration.json` (how match scores become the confidence in §3, fitted on hand-checked
+photos) are model settings, not site data.
 
 `data/vision/overrides.csv` (human curation; columns `action,name,target,note`):
 `merge` (name → target), `rename`, `reject` (never show as a writer), `split`.
@@ -66,6 +77,10 @@ interest ("not junk"). `th`/`q` are absent if the image model was not available 
 {"v":1,"generated":"…","coverage":{"photos":0,"scanned":0,"gone":0,"readable":0,"attributed":0},
  "writers":[{"slug":"rezo","name":"REZO","variants":[["REZ0",4]],"hits":[["<media_key>",0.92,[x,y,w,h]]]}]}
 ```
+`"hidden":["REZO","REZOE"]` (optional) lists every spelling, in `safety.canon` form, that attribution
+tied to a name rejected in overrides.csv. The build passes them to `safety.scrub` with the rejected names
+themselves, so a removed name cannot be found through a misreading. It never reaches `site-data/`.
+
 Hit confidence ≥ 0.75 is shown as "read", 0.5–0.75 as "likely". Below 0.5 is dropped.
 
 ## 4. Site payload: `site-data/`
@@ -80,7 +95,8 @@ Everything the browser loads. Minified JSON (GitHub Pages gzips it). All integer
  "zips":["19102",…],"areas":["Center City",…],"zip_area":[0,…],
  "hoods":["Bella Vista",…],"outcomes":["","Issue Resolved",…],
  "themes":[{"id":"tag","label":"Tag","group":"style"},…],
- "coverage":{…as writers.json…},"quality":{"checks":[{"name":"…","ok":true,"detail":"…"}]}}
+ "coverage":{…as writers.json…},"files":{"writers":"writers.json?h=…","neighborhoods":"neighborhoods.json?h=…"},
+ "quality":{"checks":[{"name":"…","ok":true,"severity":"error|warn","detail":"…"}]}}
 ```
 `vision`/`similar` are omitted for a year with nothing scanned. `?h=` is a content hash for cache busting.
 
@@ -90,7 +106,7 @@ Everything the browser loads. Minified JSON (GitHub Pages gzips it). All integer
 | n | row count |
 | id | request_id, delta-encoded (first absolute, then signed differences) |
 | t | local wall-clock minutes since 2014-01-01T00:00 America/New_York, delta-encoded |
-| c | tenths of days to close; `-1` still open; `-2` closed, date not published |
+| c | tenths of days to close; `-1` still open; `-2` closed, duration unknown |
 | o | outcome index · z zip index (-1 none) · h neighborhood index (-1 none) |
 | addr / a | address dictionary for this shard / index into it |
 | y / x | lat/lon as `round((lat-39.8)*1e5)` / `round((lon+75.3)*1e5)`; `-1` when missing |
