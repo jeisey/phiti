@@ -1,7 +1,7 @@
 // The photo view: one piece, everything known about it, and ways to keep walking.
-import { db, st, res, on, go, rowOf, photoURL, rowsAtAddress, nearby, similar, linkTo, hashFor, hoodName, isSaved, toggleSaved, median } from './store.js';
-import { h, icon, street, dateLong, timeOf, lasted, plural, toast, buff, isoDay } from './ui.js';
-import { strip } from './wall.js';
+import { db, st, res, on, go, closePhoto, rowOf, photoRow, photoURL, rowsAtAddress, nearby, similar, linkTo, hashFor, hoodName, isSaved, toggleSaved, median } from './store.js';
+import { h, icon, street, dateLong, timeOf, plural, toast, buff, isoDay } from './ui.js';
+import { strip, fate } from './wall.js';
 import { sticker, wallLife } from './context.js';
 import { themeLabel } from './filters.js';
 
@@ -10,10 +10,18 @@ let current = null, timer = null, cityMedian = null;
 
 export function initPiece() {
   on('route', ({ before }) => { if (before.p !== st.p) show(); });
-  on('complete', () => { if (st.p && (current == null || !dlg.open)) show(); });
+  on('complete', () => {
+    if (!st.p) return;
+    if (current == null || !dlg.open) return show();
+    // Older years are in now: the wall's history and the comparisons change, the reader's place does not.
+    const y = dlg.scrollTop, back = keepFocus();
+    render(current);
+    dlg.scrollTop = y; back();
+  });
   dlg.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
   dlg.addEventListener('click', (e) => { if (e.target === dlg) close(); });
   dlg.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.target.closest?.('.row') && e.key.startsWith('Arrow')) return;
     if (e.key === 'ArrowRight') step(1);
     else if (e.key === 'ArrowLeft') step(-1);
@@ -31,7 +39,12 @@ export function initPiece() {
   if (st.p) show();
 }
 
-const close = () => { stop(); go({ p: null }); };
+const close = () => { stop(); closePhoto(); };
+/** Remember which control has focus, by position, and give it back after a redraw. */
+function keepFocus() {
+  const all = () => [...dlg.querySelectorAll('button, a, [tabindex]')], i = all().indexOf(document.activeElement);
+  return () => (all()[i] || dlg.querySelector('.photo')).focus({ preventScroll: true });
+}
 const step = (d, auto) => {
   if (!auto) stop();
   const i = res.rows.indexOf(current);
@@ -58,25 +71,27 @@ function save() {
   toast(kept ? 'Saved to your blackbook' : 'Removed from your blackbook');
   const b = dlg.querySelector('.save');
   b.setAttribute('aria-pressed', String(kept));
-  b.lastChild.textContent = kept ? 'Saved' : 'Save';
+  b.replaceChildren(icon('save', kept), kept ? 'Saved' : 'Save');
 }
 
 function show() {
   if (!st.p) { stop(); current = null; if (dlg.open) dlg.close(); document.documentElement.classList.remove('modal'); return; }
-  const r = rowOf(st.p) ?? findLoaded(st.p);
+  const r = rowOf(st.p);
   if (r === undefined) {
     if (!db.complete) return; // its year is still loading
+    if (db.failed) return toast('That photo did not load. Reload to try again.'); // keep the link
     toast('That photo is no longer in the city records.');
     go({ p: null }, { replace: true });
     return;
   }
+  // Stepping through photos keeps the finger on Next; arriving on a photo starts at the photo.
+  const back = dlg.open && document.activeElement?.closest('.photo') ? keepFocus() : null;
   current = r;
   render(r);
   if (!dlg.open) { dlg.showModal(); document.documentElement.classList.add('modal'); }
   dlg.scrollTop = 0;
-  dlg.querySelector('.photo').focus({ preventScroll: true });
+  if (back) back(); else dlg.querySelector('.photo').focus({ preventScroll: true });
 }
-const findLoaded = (id) => { for (let r = db.N - 1; r >= 0; r--) if (db.id[r] === id && db.mo[r] >= 0) return r; };
 
 function render(r) {
   const id = db.id[r], where = db.addr[db.a[r]], up = db.c[r] === -1;
@@ -90,7 +105,9 @@ function render(r) {
     frame.append(h('span', { class: 'ring', style: { left: `${box[0] / 10}%`, top: `${box[1] / 10}%`, width: `${box[2] / 10}%`, height: `${box[3] / 10}%` } },
       h('b', null, db.writers[w].name)));
   });
-  img.addEventListener('error', () => { frame.replaceChildren(h('p', { class: 'lost' }, 'The city no longer hosts this photo.')); });
+  img.addEventListener('error', () => {
+    frame.replaceChildren(h('p', { class: 'lost' }, navigator.onLine === false ? 'You are offline, so this photo cannot load.' : 'This photo did not load. The city may have taken it down.'));
+  });
   const photo = h('div', { class: 'photo', tabindex: -1 }, frame,
     h('button', { class: 'nav prev', type: 'button', 'aria-label': 'Previous photo', onclick: () => step(-1) }, icon('prev')),
     h('button', { class: 'nav next', type: 'button', 'aria-label': 'Next photo', onclick: () => step(1) }, icon('next')),
@@ -111,7 +128,7 @@ function render(r) {
       const x = db.writers[w];
       return sticker(x.name, { href: linkTo({ writer: x.slug }), tilt: i % 2 ? 1.5 : -1.5, tone: w % 3 === 1 ? 'blue' : 'red', sub: conf >= 75 ? `Read off the photo, ${conf}% sure` : `Maybe. ${conf}% sure` });
     })),
-    h('div', { class: `fate${up ? ' up' : ''}`, style: { '--paint': buff(id) } }, fate(r)),
+    h('div', { class: `fate${up ? ' up' : ''}`, style: { '--paint': buff(id) } }, outcome(r)),
     h('dl', { class: 'ticket' },
       h('dt', null, 'Reported'), h('dd', null, `${dateLong(db.t[r])}, ${timeOf(db.t[r])}`),
       db.man.outcomes[db.o[r]] && [h('dt', null, 'City says'), h('dd', null, db.man.outcomes[db.o[r]])],
@@ -125,24 +142,27 @@ function render(r) {
       !Number.isNaN(la) && h('a', { class: 'btn', href: hashFor({ view: 'map', p: null, at: where, hood: '', q: '' }) }, 'On the map'),
       !Number.isNaN(la) && h('a', { class: 'btn', target: '_blank', rel: 'noopener', href: `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${la.toFixed(6)},${lo.toFixed(6)}` }, 'Street View')));
 
-  const others = history.filter((x) => x !== r).reverse();
+  // One tile per photo: a photo sent in four times is still one photo.
+  const others = history.filter((x) => photoRow(x) === x && x !== photoRow(r)).reverse();
   const more = h('div', { class: 'more' },
-    others.length > 0 && h('section', { class: 'lifeline' }, h('h3', null, 'Life of this wall', h('small', null, `${plural(history.length, 'report')} here since ${isoDay(db.t[history[0]]).slice(0, 4)}`)), wallLife(history, r)),
+    history.length > 1 && h('section', { class: 'lifeline' }, h('h3', null, 'Life of this wall', h('small', null, `${plural(history.length, 'report')} here since ${isoDay(db.t[history[0]]).slice(0, 4)}`)), wallLife(history, r)),
     strip('Same wall', others),
-    names.slice(0, 2).map(([w]) => strip(`More ${db.writers[w].name}`, (db.writerRows.get(w) || []).filter((x) => x !== r).reverse(), { note: plural(db.writers[w].n, 'photo') })));
+    names.slice(0, 2).map(([w]) => strip(`More ${db.writers[w].name}`, (db.writerRows.get(w) || []).filter((x) => x !== photoRow(r)).reverse(), { note: plural(db.writers[w].n, 'photo') })));
   dlg.replaceChildren(h('button', { class: 'shut', type: 'button', 'aria-label': 'Close', onclick: close }, icon('close')), h('div', { class: 'sheet' }, photo, info, more));
 
   similar(r).then((x) => { if (current === r && x.length) more.append(strip('Looks like this', x)); }).catch(() => {})
     .finally(() => { if (current === r) { const n = nearby(r).map((x) => x[0]); if (n.length) more.append(strip('Around the corner', n, { note: 'within two blocks' })); } });
 }
 
-function fate(r) {
-  if (db.c[r] === -1) return [h('b', null, 'Still up'), h('span', null, 'as far as the city knows: the request is open')];
-  if (db.c[r] === -2) return [h('b', null, 'Buffed'), h('span', null, 'the city never published when')];
-  cityMedian ??= median(Array.from(db.c).filter((c) => c >= 0));
-  const x = db.c[r] / cityMedian;
-  const than = x < 0.6 ? 'faster than most' : x > 1.7 ? 'slower than most' : 'about average';
-  return [h('b', null, db.c[r] < 10 ? 'Buffed the same day' : `Buffed after ${lasted(db.c[r])}`), h('span', null, `${than} for Philly`)];
+function outcome(r) {
+  const c = db.c[r], line = (note) => [h('b', null, fate(r)), note && h('span', null, note)];
+  if (c === -1) return line('as far as the city knows: the request is open');
+  if (!db.cleaned[db.o[r]]) return line('the city closed this request without saying the wall was cleaned');
+  if (c === -2) return line('the city never published when');
+  if (!db.complete) return line(''); // what is usual is only known once every year is in
+  cityMedian ??= median(Array.from(db.c).filter((x, i) => x >= 0 && db.mo[i] >= 0));
+  const x = c / cityMedian;
+  return line(`${x < 0.6 ? 'faster than most' : x > 1.7 ? 'slower than most' : 'about average'} for Philly`);
 }
 async function share() {
   try { await navigator.clipboard.writeText(location.href); toast('Link copied'); }

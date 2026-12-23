@@ -5,18 +5,29 @@ import { setPlayhead } from './timeline.js';
 
 const GAP = 4;
 
+/**
+ * What became of a request, in the city's own terms. Closing one is not always cleaning a wall: some
+ * end with "Unable to find issue at location" or nothing at all, and those are only "Closed".
+ */
+export function fate(r) {
+  const c = db.c[r];
+  if (c === -1) return 'Still up';
+  const did = db.cleaned[db.o[r]] ? 'Buffed' : 'Closed';
+  return c < 0 ? did : c < 10 ? `${did} within a day` : `${did} after ${lasted(c)}`;
+}
+
 /** Render a photo tile. Shared by the wall, strips and grids. */
 export function tile(r, { size = '', caption = true } = {}) {
   const id = db.id[r], up = db.c[r] === -1, who = db.rowWriters.get(r)?.find((w) => w[1] >= 75);
   const where = street(db.addr[db.a[r]]);
-  const state = up ? 'Still up' : db.c[r] === -2 ? 'Buffed' : `Buffed: ${lasted(db.c[r])}`;
+  const state = fate(r);
   const a = h('a', {
     class: `tile ${size}${up ? ' up' : ''}`, href: hashFor({ p: id }), data: { row: r },
     'aria-label': `${where}, ${dateShort(db.t[r])}. ${state}${who ? `. ${db.writers[who[0]].name}` : ''}`,
   });
   const img = h('img', { src: photoURL(r), alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' });
   img.addEventListener('load', () => a.classList.add('in'));
-  img.addEventListener('error', () => { img.remove(); a.classList.add('gone'); a.prepend(h('span', { class: 'lost' }, 'Photo lost')); });
+  img.addEventListener('error', () => { img.remove(); a.classList.add('gone'); a.prepend(h('span', { class: 'lost' }, 'No photo')); });
   a.append(img);
   if (who) a.append(h('span', { class: 'nametag' }, db.writers[who[0]].name));
   if (isSaved(id)) a.append(h('span', { class: 'kept' }, icon('save', true)));
@@ -114,7 +125,10 @@ export function mountWall(root, intro) {
       const px = z * w.unit - GAP;
       el.style.cssText = `width:${px}px;height:${px}px;transform:translate(${x * w.unit}px,${y * w.unit}px)`;
       w.tiles.set(i, el);
-      grid.append(el);
+      // Keep document order the same as reading order, so Tab and Shift+Tab walk the wall.
+      let next = null;
+      for (let j = i + 1; j < b && !next; j++) next = w.tiles.get(j);
+      grid.insertBefore(el, next);
     }
     for (const [i, el] of w.tiles) if (!keep.has(i)) { el.remove(); w.tiles.delete(i); }
     const dated = st.sort === 'new' || st.sort === 'old';

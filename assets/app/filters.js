@@ -15,7 +15,7 @@ const chip = (label, value, open, clear) => {
   b.addEventListener('click', () => menu(b, open));
   if (!value) return b;
   return h('span', { class: 'chip-set' }, b,
-    h('button', { class: 'chip-x', type: 'button', 'aria-label': `Clear ${label.toLowerCase()}`, onclick: () => go(clear) }, icon('close')));
+    h('button', { class: 'chip-x', type: 'button', 'aria-label': `Clear ${label.toLowerCase()}`, data: { label: `x-${label}` }, onclick: () => go(clear) }, icon('close')));
 };
 
 export const themeLabel = (id) => db.man.themes.find((t) => t.id === id)?.label || id;
@@ -29,20 +29,22 @@ function render() {
   const kids = [
     chip('Where', where, whereMenu, { hood: '', area: '', zip: '', at: '' }),
     chip('Dates', dates, dateMenu, { from: null, to: null }),
-    db.writers.length > 0 && chip('Writer', st.writer && (writerBySlug(st.writer)?.name || st.writer), writerMenu, { writer: '' }),
-    db.man.themes?.length > 0 && c.scanned > 0 && chip('Style and subject', st.theme.map(themeLabel).join(' + '), themeMenu, { theme: [] }),
-    chip('Still up or gone', { open: 'Still up', closed: 'Buffed' }[st.status], statusMenu, { status: '' }),
+    (db.writers.length > 0 || st.writer) && chip('Writer', st.writer && (writerBySlug(st.writer)?.name || st.writer), writerMenu, { writer: '' }),
+    (c.scanned > 0 || st.theme.length > 0) && chip('Style and subject', st.theme.map(themeLabel).join(' + '), themeMenu, { theme: [] }),
+    chip('Open or closed', { open: 'Still up', closed: 'Closed' }[st.status], statusMenu, { status: '' }),
     st.q && h('span', { class: 'chip-set' }, h('span', { class: 'chip set' }, `“${st.q}”`),
-      h('button', { class: 'chip-x', type: 'button', 'aria-label': 'Clear search', onclick: () => go({ q: '' }) }, icon('close'))),
-    c.scanned > 0 && h('label', { class: 'chip toggle' },
-      h('input', { type: 'checkbox', checked: st.junk, onchange: (e) => go({ junk: e.target.checked }) }), 'Hide junk'),
-    hasFilters() && h('button', { class: 'link', type: 'button', onclick: () => go(CLEAR) }, 'Clear all'),
-    h('span', { class: 'end' }, h('output', { class: 'tally' }, tally()), st.view === 'wall' && sortSelect()),
+      h('button', { class: 'chip-x', type: 'button', 'aria-label': 'Clear search', data: { label: 'x-search' }, onclick: () => go({ q: '' }) }, icon('close'))),
+    (c.scanned > 0 || st.junk) && h('label', { class: 'chip toggle' },
+      h('input', { type: 'checkbox', data: { label: 'junk' }, checked: st.junk, onchange: (e) => go({ junk: e.target.checked }) }), 'Hide junk'),
+    hasFilters() && h('button', { class: 'link', type: 'button', data: { label: 'x-all' }, onclick: () => go(CLEAR) }, 'Clear all'),
+    h('span', { class: 'end' }, h('span', { class: 'tally' }, tally()), st.view === 'wall' && sortSelect()),
   ];
   // Keep focus on the same control across re-renders.
-  const label = document.activeElement?.dataset?.label;
+  const label = el.contains(document.activeElement) ? document.activeElement.dataset.label : null;
   el.replaceChildren(...kids.flat().filter(Boolean));
-  if (label) el.querySelector(`[data-label="${CSS.escape(label)}"]`)?.focus({ preventScroll: true });
+  if (!label) return;
+  const at = (x) => el.querySelector(`[data-label="${CSS.escape(x)}"]`);
+  (at(label) || at(label.replace(/^x-/, '')) || at('Where')).focus({ preventScroll: true });
 }
 
 function tally() {
@@ -72,7 +74,7 @@ function list(items, close, placeholder) {
   };
   paint();
   const input = items.length > 12 && h('input', { type: 'search', placeholder, 'aria-label': placeholder, oninput: (e) => paint(e.target.value),
-    onkeydown: (e) => { if (e.key === 'Enter') ul.querySelector('button')?.click(); } });
+    onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); ul.querySelector('button')?.click(); } } }); // or the same Enter presses the chip that gets focus
   return [input, ul].filter(Boolean);
 }
 
@@ -104,20 +106,22 @@ function themeMenu(el, close) {
 function statusMenu(el, close) {
   const n = facet('status');
   el.append(...list([
-    { label: 'Buffed: the city closed it', n: n.get('closed') || 0, on: st.status === 'closed', patch: { status: st.status === 'closed' ? '' : 'closed' } },
-    { label: 'Still up: request is open', n: n.get('open') || 0, on: st.status === 'open', patch: { status: st.status === 'open' ? '' : 'open' } },
+    { label: 'Closed by the city', n: n.get('closed') || 0, on: st.status === 'closed', patch: { status: st.status === 'closed' ? '' : 'closed' } },
+    { label: 'Still up: the request is open', n: n.get('open') || 0, on: st.status === 'open', patch: { status: st.status === 'open' ? '' : 'open' } },
   ], close));
 }
 function dateMenu(el, close) {
   const lo = '2014-12', hi = monthKey(db.months - 1);
-  const f = h('input', { type: 'month', id: 'from', min: lo, max: hi, value: st.from != null ? monthKey(st.from) : lo });
-  const t = h('input', { type: 'month', id: 'to', min: lo, max: hi, value: st.to != null ? monthKey(st.to) : hi });
+  const f = h('input', { type: 'month', id: 'from', placeholder: 'YYYY-MM', min: lo, max: hi, value: st.from != null ? monthKey(st.from) : lo });
+  const t = h('input', { type: 'month', id: 'to', placeholder: 'YYYY-MM', min: lo, max: hi, value: st.to != null ? monthKey(st.to) : hi });
   const years = [...new Set(db.man.years.map((y) => y.y))].reverse();
   el.append(
     h('form', { class: 'dates', onsubmit: (e) => {
       e.preventDefault();
       let a = parseMonth(f.value), b = parseMonth(t.value);
       if (a != null && b != null && a > b) [a, b] = [b, a];
+      if (a != null && a <= parseMonth(lo)) a = null; // the whole range is no filter
+      if (b === db.months - 1) b = null;
       close(true); go({ from: a, to: b });
     } }, h('label', { for: 'from' }, 'From', f), h('label', { for: 'to' }, 'To', t), h('button', { class: 'btn', type: 'submit' }, 'Show dates')),
     h('div', { class: 'years' }, years.map((y) => {

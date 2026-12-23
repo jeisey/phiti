@@ -1,8 +1,9 @@
 // What sits at the head of the wall: the opening statement, or a profile of the writer,
 // neighborhood or address being looked at.
-import { db, st, res, loadHoods, median, hoodName, linkTo, go, rowsAtAddress } from './store.js';
-import { h, s, num, plural, dateShort, street, lasted, typical, monthLabel, showTip, hideTip, pct, fitted } from './ui.js';
+import { db, st, res, loadHoods, halfLife, monthPos, writerStats, hoodName, linkTo, go, rowsAtAddress } from './store.js';
+import { h, s, num, plural, dateShort, street, typical, monthLabel, showTip, hideTip, pct, fitted } from './ui.js';
 import { writerBySlug } from './filters.js';
+import { fate } from './wall.js';
 
 export function intro() {
   const m = db.man;
@@ -32,13 +33,15 @@ export function sticker(name, { href, sub, tilt = 0, tone = 'red' } = {}) {
     sub && h('span', { class: 'sub' }, sub));
 }
 
+/** Time to close, shown only when it can be told: not while over half the requests are open. */
+const halfFact = (rows) => { const t = halfLife(rows); return t != null && fact(typical(t), 'until half were closed'); };
 const fact = (value, label) => h('div', { class: 'fact' }, h('dd', null, value), h('dt', null, label));
 
 function writerProfile(w) {
-  const idx = db.writers.indexOf(w);
+  const idx = db.writers.indexOf(w), rows = db.writerRows.get(idx) || [];
   const parts = [
     ['Ups', w.parts.ups, `${plural(w.n, 'photo')}`],
-    ['Spread', w.parts.spread, plural(w.hoods_n ?? w.hoods.length, 'neighborhood')],
+    ['Spread', w.parts.spread, plural(writerStats(rows).get(idx)?.hoods.size ?? 0, 'neighborhood')],
     ['Run', w.parts.run, `${plural(w.months, 'active month')}`],
     ['Fresh', w.parts.fresh, `last seen ${dateShort(minOf(w.last))}`],
   ];
@@ -54,7 +57,7 @@ function writerProfile(w) {
       w.variants.length > 0 && h('p', { class: 'fine' }, 'Also read as ', w.variants.slice(0, 6).join(', '), '.'),
       h('p', { class: 'fine' }, 'Names are read off photos by software. ', h('a', { href: issueURL(w) , target: '_blank', rel: 'noopener' }, 'Report a wrong name'), '.')),
     h('div', { class: 'facts-col' },
-      miniMap(db.writerRows.get(idx) || [], { hoods: w.hoods.map((x) => x[0]) }),
+      miniMap(rows, { hoods: w.hoods.map((x) => x[0]) }),
       h('p', { class: 'chips' }, w.hoods.slice(0, 5).map(([i, n]) => h('a', { class: 'pill', href: linkTo({ hood: hoodName(i), writer: w.slug }) }, hoodName(i), h('small', null, num(n))))),
       w.with.length > 0 && h('p', { class: 'chips' }, h('span', { class: 'fine' }, 'Often on the same wall as'),
         w.with.map(([i]) => h('a', { class: 'pill hand', href: linkTo({ writer: db.writers[i].slug }) }, db.writers[i].name)))));
@@ -64,13 +67,12 @@ const issueURL = (w) => `https://github.com/jeisey/phiti/issues/new?title=${enco
 
 function hoodProfile(name) {
   const rows = res.rows, i = db.man.hoods.indexOf(name);
-  const known = rows.filter((r) => db.c[r] >= 0).map((r) => db.c[r]);
   const walls = topWalls(rows, 5), names = topWriters(rows, 6);
   return h('section', { class: 'profile hood' },
     h('div', { class: 'lead' }, h('h1', { class: 'tall' }, name),
       h('dl', { class: 'facts' },
         fact(num(rows.length), 'photos'),
-        known.length > 0 && fact(typical(median(known)), 'typical time until buffed'),
+        halfFact(rows),
         fact(num(rows.filter((r) => db.c[r] === -1).length), 'still open'))),
     h('div', { class: 'facts-col' },
       walls.length > 0 && [h('h2', null, 'Walls that keep getting hit'), wallList(walls)],
@@ -81,13 +83,12 @@ function hoodProfile(name) {
 function wallProfile(at) {
   const rows = rowsAtAddress(db.addr.indexOf(at));
   if (!rows.length) return null;
-  const known = rows.filter((r) => db.c[r] >= 0).map((r) => db.c[r]);
   return h('section', { class: 'profile wallp' },
     h('div', { class: 'lead' }, h('h1', { class: 'tall' }, street(at)),
       h('dl', { class: 'facts' },
         fact(num(rows.length), rows.length === 1 ? 'report' : 'reports'),
         fact(dateShort(db.t[rows[0]]), 'first report'),
-        known.length > 0 && fact(typical(median(known)), 'typical time until buffed'))),
+        halfFact(rows))),
     h('div', { class: 'facts-col wide' }, h('h2', null, 'Life of this wall'), wallLife(rows)));
 }
 
@@ -95,13 +96,13 @@ function wallProfile(at) {
 export const wallLife = (rows, current) => fitted((w) => lifeLine(rows, current, w));
 function lifeLine(rows, current, W) {
   if (rows.length > 40) return lifeColumns(rows, current, W); // too many dots to tell apart
-  const H = 54, M = db.months, x = (r) => 6 + ((db.t[r] / 43829) / M) * (W - 12); // 43829 = mean minutes per month
+  const H = 54, M = db.months, x = (r) => 6 + (monthPos(r) / M) * (W - 12);
   const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'life', role: 'img', 'aria-label': `${rows.length} reports between ${dateShort(db.t[rows[0]])} and ${dateShort(db.t[rows.at(-1)])}` },
     s('line', { x1: 0, x2: W, y1: 20, y2: 20, class: 'axis' }));
   for (let y = 2015; (y - 2014) * 12 < M; y += W < 500 ? 3 : 2) svg.append(s('text', { x: 6 + (((y - 2014) * 12) / M) * (W - 12), y: H - 6, class: 'tick' }, y));
   for (const r of rows) {
     const dot = s('circle', { cx: x(r), cy: 20, r: r === current ? 8 : 5, class: `dot${r === current ? ' now' : ''}${db.c[r] === -1 ? ' open' : ''}` });
-    dot.addEventListener('pointerenter', (e) => showTip(e.clientX, e.clientY, h('strong', null, dateShort(db.t[r])), db.c[r] === -1 ? 'Still open' : db.c[r] < 0 ? 'Closed, date not published' : `Buffed: ${lasted(db.c[r])}`));
+    dot.addEventListener('pointerenter', (e) => showTip(e.clientX, e.clientY, h('strong', null, dateShort(db.t[r])), fate(r)));
     dot.addEventListener('pointerleave', hideTip);
     dot.addEventListener('click', () => go({ p: db.id[r] }));
     svg.append(dot);
@@ -135,20 +136,17 @@ export function topWalls(rows, n) {
   for (const r of rows) m.set(db.a[r], (m.get(db.a[r]) || 0) + 1);
   return [...m].filter((x) => x[1] > 1).sort((a, b) => b[1] - a[1]).slice(0, n);
 }
-export function topWriters(rows, n) {
-  const m = new Map();
-  for (const r of rows) for (const [w] of db.rowWriters.get(r) || []) m.set(w, (m.get(w) || 0) + 1);
-  return [...m].sort((a, b) => b[1] - a[1]).slice(0, n);
-}
+export const topWriters = (rows, n) => [...writerStats(rows)].map(([w, x]) => [w, x.n]).sort((a, b) => b[1] - a[1]).slice(0, n);
 export const wallList = (walls) => h('ol', { class: 'bars' }, walls.map(([a, n]) => h('li', null,
   h('a', { href: linkTo({ at: db.addr[a] }) }, h('span', null, street(db.addr[a])),
     h('i', { style: { width: `${(n / walls[0][1]) * 100}%` } }), h('b', null, num(n))))));
 
+export const yearAt = (i) => db.man.years[i].y;
 export function yearBars(years) {
   const max = Math.max(1, ...years);
-  return h('div', { class: 'yearbars', role: 'img', 'aria-label': years.map((n, i) => `${2014 + i}: ${n}`).join(', ') }, years.map((n, i) => {
-    const el = h('div', null, h('i', { style: { height: `${(n / max) * 100}%` } }), h('small', null, `’${String(14 + i)}`));
-    el.addEventListener('pointerenter', (e) => showTip(e.clientX, e.clientY, h('strong', null, 2014 + i), plural(n, 'photo')));
+  return h('div', { class: 'yearbars', role: 'img', 'aria-label': years.map((n, i) => `${yearAt(i)}: ${n}`).join(', ') }, years.map((n, i) => {
+    const el = h('div', null, h('i', { style: { height: `${(n / max) * 100}%` } }), h('small', null, `’${String(yearAt(i)).slice(2)}`));
+    el.addEventListener('pointerenter', (e) => showTip(e.clientX, e.clientY, h('strong', null, yearAt(i)), plural(n, 'photo')));
     el.addEventListener('pointerleave', hideTip);
     return el;
   }));

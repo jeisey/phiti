@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>phiti: Philadelphia graffiti explorer</title>
-  <meta name="description" content="Explore every photo Philadelphians sent to 311 asking the city to remove graffiti: by wall, neighborhood, writer, style and date.">
+  <meta name="description" content="Explore every photo Philadelphians sent to 311 asking the city to remove graffiti: by street, neighborhood and date.">
   <meta property="og:title" content="phiti: Philadelphia graffiti explorer">
-  <meta property="og:description" content="A decade of graffiti the city painted over, searchable by wall, neighborhood, writer, style and date.">
+  <meta property="og:description" content="A decade of graffiti the city painted over, searchable by street, neighborhood and date.">
   <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#121314" media="(prefers-color-scheme: dark)">
   <link rel="icon" href="assets/phiti_logo.png">
@@ -35,7 +35,7 @@
         <a href="#/blackbook" data-view="blackbook">Blackbook <span id="book-count" class="count" hidden></span></a>
       </nav>
       <div class="search" role="search">
-        <input id="search" type="search" placeholder="Search a street, neighborhood or writer" aria-label="Search" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="search-results" aria-autocomplete="list">
+        <input id="search" type="search" placeholder="Search a street or neighborhood" aria-label="Search" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="search-results" aria-autocomplete="list">
         <kbd aria-hidden="true">/</kbd>
         <div id="search-results" role="listbox" aria-label="Search results" hidden></div>
       </div>
@@ -51,7 +51,7 @@
   </main>
 
   <footer id="foot">
-    <p id="foot-data"></p>
+    <p><span id="foot-data"></span> <button id="theme-link" class="link" type="button">Switch theme</button></p>
     <p>
       Photos and records from <a href="https://www.opendataphilly.org/datasets/311-service-and-information-requests/">Philly311</a>.
       Neighborhood boundaries by Abaca Labs, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
@@ -61,6 +61,7 @@
 
   <dialog id="piece" aria-label="Photo details"></dialog>
   <div id="toast" role="status" aria-live="polite"></div>
+  <p id="live" class="sr" role="status"></p>
   <noscript><p class="boot">phiti needs JavaScript to show the photos.</p></noscript>
   <script type="module" src="assets/app/main.js"></script>
 </body>

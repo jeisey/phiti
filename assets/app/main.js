@@ -1,6 +1,6 @@
 // Boot, routing between views, header behaviour, keyboard shortcuts.
-import { boot, on, st, res, db, go, sync, hashFor, hasFilters, linkTo, saved, rowOf, CLEAR } from './store.js';
-import { h, icon, num, toast } from './ui.js';
+import { boot, on, st, res, db, go, visit, sync, hashFor, hasFilters, linkTo, saved, CLEAR } from './store.js';
+import { h, icon, num, plural, toast, closeMenu } from './ui.js';
 import { initTimeline } from './timeline.js';
 import { initFilters } from './filters.js';
 import { mountWall } from './wall.js';
@@ -19,6 +19,7 @@ const views = {
       update(rows) {
         const k = [st.hood, st.at, st.writer, hasFilters(), st.from, st.to, st.theme.join(), st.status, st.q, st.junk, db.complete].join('|');
         if (wall && k === key) { wall.update(rows); return; }
+        const had = root.contains(document.activeElement) ? document.activeElement.dataset.row : null;
         key = k;
         wall?.destroy();
         root.replaceChildren();
@@ -33,22 +34,27 @@ const views = {
         }
         wall = mountWall(root, !p && !hasFilters() ? intro() : null);
         wall.update(rows);
+        if (had) root.querySelector(`.wall [data-row="${had}"]`)?.focus({ preventScroll: true });
       },
       destroy() { wall?.destroy(); },
     };
   },
   blackbook(root) {
     let wall;
-    const paint = () => {
-      wall?.destroy(); wall = null;
-      const rows = saved().map(rowOf).filter((r) => r !== undefined).reverse();
-      root.replaceChildren(h('section', { class: 'page-head' }, h('h1', { class: 'tall' }, 'Your blackbook'),
-        h('p', null, rows.length ? 'Photos you saved. They live in this browser only.'
-          : db.complete ? 'Writers keep a blackbook of sketches and flicks. Open any photo and press Save to start yours.' : 'Opening your blackbook…')));
-      if (rows.length) { wall = mountWall(root); wall.update(rows); }
-      else if (db.complete) root.append(h('p', { class: 'cta' }, h('a', { class: 'btn', href: linkTo({}) }, 'Go to the wall')));
+    return {
+      update(rows) {
+        wall?.destroy(); wall = null;
+        const some = saved().length > 0;
+        root.replaceChildren(h('section', { class: 'page-head' }, h('h1', { class: 'tall' }, 'Your blackbook'),
+          h('p', null, rows.length ? 'Photos you saved. They live in this browser only.' : !db.complete ? 'Opening your blackbook…'
+            : some ? 'None of your saved photos match those filters.'
+              : 'Writers keep a blackbook of sketches and flicks. Open any photo and press Save to start yours.')));
+        if (rows.length) { wall = mountWall(root); wall.update(rows); }
+        else if (db.complete) root.append(h('p', { class: 'cta' }, some ? h('button', { class: 'btn', type: 'button', onclick: () => go(CLEAR) }, 'Clear filters')
+          : h('a', { class: 'btn', href: linkTo({}) }, 'Go to the wall')));
+      },
+      destroy() { wall?.destroy(); },
     };
-    return { update: paint, book: paint, destroy() { wall?.destroy(); } };
   },
   map: lazy(() => import('./map.js')),
   writers: lazy(() => import('./writers.js')),
@@ -63,7 +69,11 @@ function lazy(load) {
       root.replaceChildren();
       inner = m.mount(root);
       if (rows) inner.update(rows);
-    }).catch((e) => { console.error(e); if (!dead) root.replaceChildren(h('p', { class: 'boot' }, 'This view failed to load. Check your connection and reload.')); });
+    }).catch((e) => {
+      if (dead) return;
+      if (e.plain) root.replaceChildren(h('div', { class: 'empty' }, h('p', null, e.plain), h('a', { class: 'btn', href: hashFor({ view: 'wall' }) }, 'See the photos on the wall')));
+      else { console.error(e); root.replaceChildren(h('p', { class: 'boot' }, 'This view failed to load. Check your connection and reload.')); }
+    });
     return { update(x) { rows = x; inner?.update(x); }, destroy() { dead = true; inner?.destroy?.(); } };
   };
 }
@@ -73,7 +83,6 @@ function mount() {
     mounted?.destroy();
     view.replaceChildren();
     document.body.dataset.view = st.view;
-    scrollTo(0, 0);
     mounted = { name: st.view, ...views[st.view](view) };
   }
   mounted.update(res.rows);
@@ -89,6 +98,7 @@ function chrome() {
   }
   const n = saved().length, c = document.getElementById('book-count');
   c.textContent = num(n); c.hidden = !n;
+  document.getElementById('search').placeholder = `Search a street, neighborhood or ${db.writers.length ? 'writer' : 'ZIP code'}`;
   const names = { wall: st.hood || st.writer || '', map: 'Map', writers: 'Writers', trends: 'Trends', blackbook: 'Blackbook' };
   document.title = names[st.view] ? `${names[st.view]} | phiti` : 'phiti: Philadelphia graffiti explorer';
 }
@@ -106,15 +116,20 @@ const fit = () => document.documentElement.style.setProperty('--top', `${top.off
 new ResizeObserver(() => { if (!top.classList.contains('fold')) fit(); }).observe(top);
 
 // ---- theme ----
-const themeBtn = document.getElementById('theme');
-const dark = () => (document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark';
-themeBtn.append(icon('sun'));
-themeBtn.addEventListener('click', () => {
+const themeBtn = document.getElementById('theme'), themeLink = document.getElementById('theme-link'), osDark = matchMedia('(prefers-color-scheme: dark)');
+const dark = () => (document.documentElement.dataset.theme || (osDark.matches ? 'dark' : 'light')) === 'dark';
+const themed = () => { themeLink.textContent = `Switch to ${dark() ? 'light' : 'dark'}`; dispatchEvent(new Event('themechange')); };
+const flip = () => {
   const t = dark() ? 'light' : 'dark';
   document.documentElement.dataset.theme = t;
   try { localStorage.setItem('phiti-theme', t); } catch { /* not remembered in private mode */ }
-  dispatchEvent(new Event('themechange'));
-});
+  themed();
+};
+themeBtn.append(icon('sun'));
+themeBtn.addEventListener('click', flip);
+themeLink.addEventListener('click', flip);
+osDark.addEventListener('change', () => { if (!document.documentElement.dataset.theme) themed(); });
+themed();
 
 document.getElementById('shuffle').addEventListener('click', shuffle);
 addEventListener('keydown', (e) => {
@@ -123,16 +138,31 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('popstate', sync);
 addEventListener('hashchange', sync);
+document.querySelector('.skip').addEventListener('click', (e) => { e.preventDefault(); view.focus(); });
+// Links inside the site go through the same door as buttons, so scrolling and history behave alike.
+document.addEventListener('click', (e) => {
+  const a = e.target.closest?.('a[href^="#/"]');
+  if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  if (db.man) visit(a.getAttribute('href')); else location.hash = a.getAttribute('href');
+});
 
 on('ready', () => {
   document.getElementById('boot')?.remove();
   initTimeline(); initFilters(); initSearch(); initPiece();
   chrome(); mount(); foot();
 });
-on('results', () => { if (mounted) { chrome(); if (mounted.name === st.view) mounted.update(res.rows); } });
-on('route', ({ view: changed }) => { chrome(); if (changed) mount(); });
-on('book', () => { chrome(); mounted?.book?.(); });
-on('complete', (failed) => { if (failed) toast('Some years did not load. Reload to try again.'); foot(); });
+on('results', () => { if (mounted) { chrome(); if (mounted.name === st.view) mounted.update(res.rows); say(); } });
+on('route', ({ view: changed }) => { closeMenu(); chrome(); if (changed) mount(); });
+on('book', chrome);
+on('complete', () => { if (db.failed) toast('Some years did not load. Reload to try again.'); foot(); });
+
+/** Tell screen readers the new count, once things settle. */
+let sayTimer;
+function say() {
+  clearTimeout(sayTimer);
+  sayTimer = setTimeout(() => { document.getElementById('live').textContent = db.complete ? plural(res.rows.length, 'photo') : ''; }, 700);
+}
 
 function foot() {
   const d = new Date(db.man.data_through), days = Math.round((Date.now() - d) / 864e5);

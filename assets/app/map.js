@@ -1,7 +1,7 @@
 // The map: every photo as a GPU-drawn dot, a play button that replays the decade,
 // heat and neighborhood views, and the photos themselves once you zoom in close.
 import * as maplibregl from '../vendor/maplibre-gl.mjs';
-import { db, st, go, loadHoods, select, linkTo } from './store.js';
+import { db, st, go, loadHoods, select, linkTo, monthPos } from './store.js';
 import { h, icon, num, plural, monthLabel, showTip, hideTip, reduced, street } from './ui.js';
 import { setPlayhead } from './timeline.js';
 import { eachRing } from './context.js';
@@ -73,7 +73,7 @@ class DotLayer {
       if (Number.isNaN(db.lat[r])) continue;
       const [x, y] = merc(db.lon[r], db.lat[r]);
       d[n * 4] = (x - ORIGIN[0]) * 1e3; d[n * 4 + 1] = (y - ORIGIN[1]) * 1e3;
-      d[n * 4 + 2] = db.mo[r] + ((db.t[r] % 43829) / 43829) * 0.999;
+      d[n * 4 + 2] = monthPos(r);
       d[n * 4 + 3] = db.c[r] === -1 ? 1e6 : (db.c[r] < 0 ? 40 : db.c[r]) / 304; // tenths of a day → months
       n++;
     }
@@ -104,8 +104,16 @@ class DotLayer {
   }
 }
 
+/** MapLibre and the dots both need WebGL 2. Better to say so than to blame the connection. */
+function canDraw() {
+  const gl = document.createElement('canvas').getContext('webgl2');
+  gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  return Boolean(gl);
+}
+
 let link;
 export function mount(root) {
+  if (!canDraw()) throw Object.assign(new Error('no WebGL 2'), { plain: 'This browser cannot draw the map: it needs WebGL 2, which is missing or turned off. Everything else works.' });
   link ||= document.head.appendChild(h('link', { rel: 'stylesheet', href: new URL('../vendor/maplibre-gl.css', import.meta.url).href }));
   const box = h('div', { class: 'map', 'aria-label': 'Map of graffiti reports' });
   const clock = h('div', { class: 'map-clock', hidden: true, 'aria-hidden': 'true' });
@@ -115,7 +123,8 @@ export function mount(root) {
   let mode = 'dots';
   const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Map style' }, modes.map(([k, t]) =>
     h('button', { type: 'button', 'aria-pressed': String(k === mode), data: { k }, onclick: () => setMode(k) }, t)));
-  const wrap = h('div', { class: 'map-wrap' }, box, clock, h('div', { class: 'map-panel' }, seg, playBtn, legend));
+  const panel = h('div', { class: 'map-panel' }, seg, playBtn, legend);
+  const wrap = h('div', { class: 'map-wrap' }, box, clock, panel);
   root.append(wrap);
 
   const dots = new DotLayer();
@@ -225,7 +234,7 @@ export function mount(root) {
       legend.replaceChildren(h('p', null, 'Photos per square mile'), h('ul', null, density.ramp.map((c, i) => h('li', null, h('i', { style: { background: c } }), labels[i]))));
     } else legend.replaceChildren(h('ul', null,
       st.writer ? h('li', null, h('i', { class: 'dot', style: { background: 'var(--red)' } }), 'Where this name was read') : [
-        h('li', null, h('i', { class: 'dot', style: { background: 'var(--red)' } }), 'Still up: request open'), h('li', null, h('i', { class: 'dot', style: { background: 'var(--ink)' } }), 'Buffed')]),
+        h('li', null, h('i', { class: 'dot', style: { background: 'var(--red)' } }), 'Still up: request open'), h('li', null, h('i', { class: 'dot', style: { background: 'var(--ink)' } }), 'Closed by the city')]),
     h('p', { class: 'fine' }, 'Zoom in to see the photos.'));
   }
 
@@ -242,7 +251,7 @@ export function mount(root) {
     const f = st.hood && geo?.features.find((x) => x.properties.name === st.hood);
     if (f) eachRing(f.geometry, (ring) => ring.forEach((p) => b.extend(p)));
     else for (const r of pts) b.extend([db.lon[r], db.lat[r]]);
-    map.fitBounds(b, { padding: { top: 60, bottom: 60, left: innerWidth > 900 ? 300 : 40, right: 60 }, maxZoom: st.at ? 18 : 16, animate: animate && !reduced.matches });
+    map.fitBounds(b, { padding: { top: innerWidth > 900 ? 60 : panel.offsetHeight + 24, bottom: 60, left: innerWidth > 900 ? 300 : 40, right: 60 }, maxZoom: st.at ? 18 : 16, animate: animate && !reduced.matches });
   }
 
   // --- photos on the map when zoomed in ---
@@ -330,12 +339,11 @@ export function mount(root) {
     clock.hidden = false; popup?.remove(); hideTip();
     if (st.from != null || st.to != null) dots.setRows(sorted);
     dots.now = a; thumbs();
-    const born = (r) => db.mo[r] + ((db.t[r] % 43829) / 43829) * 0.999;
     const frame = (ts) => {
       t0 ??= ts;
       dots.now = a + ((ts - t0) / dur) * (b - a);
       if (dots.now >= b) return stop();
-      while (seen < sorted.length && born(sorted[seen]) <= dots.now) seen++;
+      while (seen < sorted.length && monthPos(sorted[seen]) <= dots.now) seen++;
       const m = Math.min(db.months - 1, Math.floor(dots.now));
       clock.replaceChildren(h('b', null, monthLabel(m)), h('span', null, `${plural(seen, 'photo')} so far`));
       setPlayhead(m);

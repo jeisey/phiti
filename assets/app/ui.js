@@ -45,7 +45,7 @@ export const monthLabel = (m) => `${MONTHS[m % 12]} ${2014 + Math.floor(m / 12)}
 export const monthKey = (m) => `${2014 + Math.floor(m / 12)}-${String((m % 12) + 1).padStart(2, '0')}`;
 export const parseMonth = (str) => {
   const x = /^(\d{4})-(\d{2})$/.exec(str || '');
-  return x ? (x[1] - 2014) * 12 + (x[2] - 1) : null;
+  return x && x[2] >= 1 && x[2] <= 12 ? (x[1] - 2014) * 12 + (x[2] - 1) : null;
 };
 
 // Shard timestamps are Philadelphia wall-clock minutes since 2014-01-01, so read them back as UTC.
@@ -63,7 +63,7 @@ export const isoDay = (min) => toDate(min).toISOString().slice(0, 10);
 /** Tenths of a day → words a person would say. */
 export function lasted(tenths) {
   const d = tenths / 10;
-  if (d < 1) return 'the same day';
+  if (d < 1) return 'less than a day';
   if (d < 1.5) return '1 day';
   if (d < 60) return `${Math.round(d)} days`;
   if (d < 730) return `${Math.round(d / 30.4)} months`;
@@ -93,9 +93,14 @@ const ICONS = {
 export const icon = (name, filled) => s('svg', { viewBox: '0 0 24 24', width: 20, height: 20, 'aria-hidden': 'true', class: 'ic' },
   s('path', { d: ICONS[name], fill: filled ? 'currentColor' : 'none', stroke: 'currentColor', 'stroke-width': 2.2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
 
+// An open dialog covers everything outside it, for eyes and for screen readers alike.
+const stage = () => document.querySelector('dialog[open]') || document.body;
+
+const toastEl = document.getElementById('toast');
 let toastTimer;
 export function toast(msg) {
-  const el = document.getElementById('toast');
+  const el = toastEl;
+  if (el.parentNode !== stage()) stage().append(el);
   el.textContent = msg;
   el.classList.add('on');
   clearTimeout(toastTimer);
@@ -110,8 +115,11 @@ export const buff = (id) => `var(--buff-${BUFFS[(id * 7) % BUFFS.length]})`;
 
 /** Anchored popover menu; closes on outside press, Escape, or when `close()` is called. */
 let openMenu = null;
+export const closeMenu = () => openMenu?.close();
 export function menu(anchor, build) {
-  if (openMenu) { const same = openMenu.anchor === anchor; openMenu.close(); if (same) return; }
+  // The chips are redrawn as data arrives, so compare what they stand for, not the elements.
+  const isAnchor = (el) => el?.closest?.('[data-label]')?.dataset.label === anchor.dataset.label;
+  if (openMenu) { const same = isAnchor(openMenu.anchor); openMenu.close(); if (same) return; }
   const el = h('div', { class: 'menu', role: 'dialog', 'aria-label': anchor.dataset.label || anchor.textContent });
   const close = (refocus) => {
     if (openMenu?.el !== el) return;
@@ -121,10 +129,10 @@ export function menu(anchor, build) {
     document.removeEventListener('pointerdown', outside, true);
     removeEventListener('keydown', esc, true);
     removeEventListener('resize', shut);
-    if (refocus) anchor.focus();
+    if (refocus) (anchor.isConnected ? anchor : document.querySelector(`[data-label="${CSS.escape(anchor.dataset.label || '')}"]`))?.focus();
   };
   const shut = () => close();
-  const outside = (e) => { if (!el.contains(e.target) && !anchor.contains(e.target)) close(); };
+  const outside = (e) => { if (!el.contains(e.target) && !isAnchor(e.target)) close(); };
   const esc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); close(true); } };
   openMenu = { anchor, el, close };
   build(el, close);
@@ -144,7 +152,8 @@ export function menu(anchor, build) {
 /** One shared tooltip for charts and the timeline. */
 let tip;
 export function showTip(x, y, ...content) {
-  tip ||= document.body.appendChild(h('div', { class: 'tip', 'aria-hidden': 'true' }));
+  tip ||= h('div', { class: 'tip', 'aria-hidden': 'true' });
+  if (tip.parentNode !== stage()) stage().append(tip);
   tip.replaceChildren(...content.flat().filter(Boolean).map((c) => (c instanceof Node ? c : h('div', null, c))));
   tip.hidden = false;
   const w = tip.offsetWidth, hh = tip.offsetHeight;

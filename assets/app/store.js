@@ -9,7 +9,7 @@ export const on = (evt, fn) => { (listeners.get(evt) || listeners.set(evt, []).g
 const emit = (evt, x) => (listeners.get(evt) || []).forEach((fn) => fn(x));
 
 export const db = {
-  man: null, N: 0, off: {}, loaded: new Set(), complete: false,
+  man: null, N: 0, off: {}, loaded: new Set(), complete: false, failed: 0,
   writers: [], hoodGeo: null, months: 0,
   writerRows: new Map(), // writer index → [row, confidence, …]
   rowWriters: new Map(), // row → [[writer index, confidence, box?], …]
@@ -19,11 +19,18 @@ export const db = {
 };
 const addrIdx = new Map();
 
-const getJSON = async (path) => {
-  const r = await fetch(new URL(path, BASE));
-  if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`);
-  return r.json();
+const getJSON = async (path, tries = 2) => {
+  try {
+    const r = await fetch(new URL(path, BASE));
+    if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`);
+    return await r.json();
+  } catch (e) {
+    if (tries < 2) throw e;
+    await new Promise((ok) => setTimeout(ok, 500));
+    return getJSON(path, tries - 1);
+  }
 };
+let named; // resolves once writers.json is in; false when there is none, or it failed to load
 
 export async function boot() {
   const man = db.man = await getJSON('manifest.json');
@@ -41,28 +48,39 @@ export async function boot() {
     q: new Int8Array(n).fill(-1), th: new Uint32Array(n), scan: new Uint8Array(n),
     media: new Array(n),
   });
+  db.cleaned = man.outcomes.map((o) => /^(issue resolved|repair completed|completed)$/i.test(o));
   readHash();
 
-  const wantWriters = (man.coverage?.attributed || 0) > 0;
-  const writers = wantWriters ? getJSON(man.files?.writers || 'writers.json').then((w) => { db.writers = w.writers; }) : null;
+  // The names are an extra: without them the photos still load.
+  named = (man.coverage?.attributed || 0) > 0
+    ? getJSON(man.files?.writers || 'writers.json').then((w) => { db.writers = w.writers; return true; }).catch((e) => { console.warn(e.message); return false; })
+    : Promise.resolve(false);
   const years = [...man.years].reverse();
   // Newest years first so there is something on the wall almost immediately.
-  await Promise.all([writers, ...years.slice(0, 2).map(loadYear)]);
+  const attempt = (y) => loadYear(y).catch((e) => { console.warn(e.message); db.failed++; });
+  await Promise.all(years.slice(0, 2).map(attempt));
   recompute();
-  emit('ready');
+  let ready = false;
+  const start = () => { if (!ready && db.loaded.size) { ready = true; emit('ready'); } };
+  start();
   const rest = years.slice(2);
-  let failed = 0;
-  const worker = async () => {
-    for (let y; (y = rest.shift());) {
-      try { await loadYear(y); } catch (e) { console.error(e); failed++; }
-      emit('progress', db.loaded.size / man.years.length);
-    }
-  };
+  const worker = async () => { for (let y; (y = rest.shift());) await attempt(y); };
   await Promise.all([worker(), worker(), worker(), worker()]);
+  if (!db.loaded.size) throw new Error('no year of data loaded');
   db.complete = true;
   linkPhotos();
   recompute();
-  emit('complete', failed);
+  start(); // only now if the two newest years were the ones that failed
+  emit('complete');
+}
+
+const minute = (m) => (Date.UTC(2014, m, 1) - Date.UTC(2014, 0, 1)) / 60000;
+const monthStart = [];
+/** Where a request falls on a line of months: 14.5 is the middle of March 2015. */
+export function monthPos(r) {
+  const m = db.mo[r];
+  if (!monthStart.length) for (let i = 0; i <= db.months + 1; i++) monthStart.push(minute(i));
+  return m + (db.t[r] - monthStart[m]) / (monthStart[m + 1] - monthStart[m]);
 }
 
 async function loadYear(y) {
@@ -92,7 +110,8 @@ async function loadYear(y) {
     }
     for (let i = 0; i < v.k.length; i += 2) db.th[o + v.k[i]] = v.k[i + 1];
     for (let i = 0; i < v.r.length; i += 2) db.words.set(o + v.r[i], v.r[i + 1]);
-    for (let i = 0, j = 0; i < v.w.length; i += 3, j += 4) {
+    const ok = await named;
+    for (let i = 0, j = 0; ok && i < v.w.length; i += 3, j += 4) {
       const r = o + v.w[i], w = v.w[i + 1], conf = v.w[i + 2];
       const box = v.b ? v.b.slice(j, j + 4) : null;
       (db.rowWriters.get(r) || db.rowWriters.set(r, []).get(r)).push([w, conf, box]);
@@ -103,9 +122,10 @@ async function loadYear(y) {
 }
 
 const idRow = new Map();
-/** Request number → row. Built once, after all shards are in. */
+let idYears = -1;
+/** Request number → row, among the years loaded so far. */
 export function rowOf(id) {
-  if (idRow.size !== db.N) { idRow.clear(); for (let r = 0; r < db.N; r++) if (db.mo[r] >= 0) idRow.set(db.id[r], r); }
+  if (idYears !== db.loaded.size) { idYears = db.loaded.size; for (let r = 0; r < db.N; r++) if (db.mo[r] >= 0) idRow.set(db.id[r], r); }
   return idRow.get(id);
 }
 function linkPhotos() {
@@ -119,7 +139,8 @@ function linkPhotos() {
 
 export const rowAt = (year, row) => db.off[year] + row;
 export const hoodName = (i) => db.man.hoods[i] || '';
-export const isDup = (r) => db.first[r] !== -1;
+/** The row that stands for this photo: requests that re-use a photo share one. */
+export const photoRow = (r) => (db.first[r] >= 0 ? db.first[r] : r);
 
 const CDN = 'https://d17aqltn7cihbm.cloudfront.net/uploads/large_';
 export function photoURL(r) {
@@ -142,11 +163,15 @@ export function readHash() {
   const [path, query = ''] = location.hash.replace(/^#\/?/, '').split('?');
   const p = new URLSearchParams(query);
   st.view = VIEWS.has(path) ? path : 'wall';
+  // Months outside the records are dropped rather than shown as nonsense.
+  const month = (k) => { const m = parseMonth(p.get(k)); return m != null && m >= 0 && m < db.months ? m : null; };
+  let from = month('from'), to = month('to');
+  if (from != null && to != null && from > to) [from, to] = [to, from];
   Object.assign(st, EMPTY, {
     hood: p.get('hood') || '', area: p.get('area') || '', zip: p.get('zip') || '', at: p.get('at') || '',
-    writer: p.get('writer') || '', theme: (p.get('theme') || '').split(',').filter(Boolean),
+    writer: p.get('writer') || '', theme: (p.get('theme') || '').split(',').filter((id) => db.man.themes.some((t) => t.id === id)),
     status: ['open', 'closed'].includes(p.get('status')) ? p.get('status') : '', q: p.get('q') || '',
-    from: parseMonth(p.get('from')), to: parseMonth(p.get('to')),
+    from, to,
     sort: ['new', 'old', 'best', 'slow'].includes(p.get('sort')) ? p.get('sort') : 'new',
     junk: p.get('junk') === 'hide', p: p.has('p') ? +p.get('p') || null : null,
   });
@@ -170,19 +195,38 @@ export const CLEAR = { hood: '', area: '', zip: '', at: '', writer: '', theme: [
 /** A link that opens one thing cleanly, dropping other filters. */
 export const linkTo = (patch) => hashFor({ ...CLEAR, sort: 'new', p: null, view: 'wall', ...patch });
 
-export function go(patch, { replace = false } = {}) {
-  const next = hashFor(patch);
-  if (next === location.hash) return;
-  history[replace ? 'replaceState' : 'pushState'](null, '', next);
-  sync();
+/**
+ * Move to a new state. `deep` in the history entry counts how many photos were opened on top of each
+ * other, so closing the photo view can step back over all of them instead of leaving them in the history.
+ */
+export function visit(hash, { replace = false } = {}) {
+  if (hash === location.hash) return;
+  const had = st.p, deep = history.state?.deep || 0;
+  const opens = /[?&]p=\d/.test(hash);
+  if (replace) history.replaceState({ deep }, '', hash);
+  else history.pushState({ deep: opens ? (had ? deep + (deep ? 1 : 0) : 1) : 0 }, '', hash);
+  const { filters, view } = sync();
+  if (!replace && (filters || view)) scrollTo(0, 0); // new contents start at the top; Back restores by itself
+}
+export const go = (patch, how) => visit(hashFor(patch), how);
+let leaving = false; // history.go answers later; a second Escape must not go back twice
+export function closePhoto() {
+  if (leaving) return;
+  const deep = history.state?.deep || 0;
+  if (deep) { leaving = true; history.go(-deep); } else go({ p: null }, { replace: true });
 }
 export function sync() {
+  leaving = false;
   const before = { ...st };
   readHash();
   const keys = ['hood', 'area', 'zip', 'at', 'writer', 'status', 'q', 'from', 'to', 'sort', 'junk'];
   const filters = keys.some((k) => before[k] !== st[k]) || before.theme.join() !== st.theme.join();
-  if (filters) recompute();
-  emit('route', { before, filters, view: before.view !== st.view, piece: before.p !== st.p });
+  const view = before.view !== st.view, book = [before.view, st.view].includes('blackbook');
+  // The blackbook is its own set of photos. A photo removed while open leaves when it is closed.
+  if (filters || (book && (view || (before.p && !st.p)))) recompute();
+  const change = { before, filters, view, piece: before.p !== st.p };
+  emit('route', change);
+  return change;
 }
 
 export const hasFilters = () => Object.keys(CLEAR).some((k) => (Array.isArray(CLEAR[k]) ? st[k].length : st[k] !== CLEAR[k]));
@@ -190,6 +234,7 @@ export const hasFilters = () => Object.keys(CLEAR).some((k) => (Array.isArray(CL
 /** Build row predicates for the current filters, optionally ignoring some (for facet counts). */
 function predicates(skip = []) {
   const f = [], use = (k) => !skip.includes(k);
+  if (st.view === 'blackbook') f.push((r) => book.has(db.id[r]));
   // -1 means "none" in the data, so a name we do not know must match nothing rather than the unplaced rows.
   const is = (col, i) => f.push(i < 0 ? () => false : (r) => col[r] === i);
   if (st.hood && use('hood')) { is(db.h, db.man.hoods.indexOf(st.hood)); }
@@ -230,6 +275,7 @@ export const JUNK = 9; // interest digit (0–35) below which a photo counts as 
 export function select({ skip = [], dups = false } = {}) {
   const f = predicates(skip), out = [];
   const from = skip.includes('time') ? -1 : st.from ?? -1, to = skip.includes('time') ? 1e6 : st.to ?? 1e6;
+  dups ||= st.view === 'blackbook'; // whatever you saved is there, even a repeat report
   outer: for (let r = 0; r < db.N; r++) {
     const m = db.mo[r];
     if (m < 0 || m < from || m > to) continue;
@@ -322,6 +368,32 @@ export function lastSolidMonth() {
   return db.months - 2;
 }
 
+/**
+ * Tenths of a day until half of these requests were closed, or null when over half are still open.
+ * Open requests count: leaving them out would make every recent year look fast.
+ */
+export function halfLife(rows) {
+  const c = [];
+  let n = 0;
+  for (const r of rows) if (db.c[r] !== -2) { n++; if (db.c[r] >= 0) c.push(db.c[r]); }
+  const i = Math.floor((n - 1) / 2);
+  return n && i < c.length ? Float64Array.from(c).sort()[i] : null;
+}
+
+/** Photos, neighborhoods, years and dates per writer within a set of rows. */
+export function writerStats(rows) {
+  const m = new Map();
+  for (const r of rows) for (const [w] of db.rowWriters.get(r) || []) {
+    let x = m.get(w);
+    if (!x) m.set(w, x = { n: 0, hoods: new Set(), years: db.man.years.map(() => 0), months: new Set(), first: Infinity, last: -1 });
+    x.n++;
+    if (db.h[r] >= 0) x.hoods.add(db.h[r]);
+    x.years[Math.floor(db.mo[r] / 12) + 2014 - db.man.years[0].y]++; x.months.add(db.mo[r]);
+    x.first = Math.min(x.first, db.t[r]); x.last = Math.max(x.last, db.t[r]);
+  }
+  return m;
+}
+
 export const median = (arr) => {
   if (!arr.length) return null;
   const a = Float64Array.from(arr).sort(), m = a.length >> 1;
@@ -331,7 +403,7 @@ export const median = (arr) => {
 // ---- blackbook (saved photos), kept in this browser ----
 const BOOK = 'phiti-blackbook';
 let book;
-try { book = new Set(JSON.parse(localStorage.getItem(BOOK) || '[]')); } catch { book = new Set(); }
+try { book = new Set(JSON.parse(localStorage.getItem(BOOK) || '[]').filter(Number.isInteger)); } catch { book = new Set(); }
 export const saved = () => [...book];
 export const isSaved = (id) => book.has(id);
 export function toggleSaved(id) {
