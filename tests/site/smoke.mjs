@@ -105,9 +105,9 @@ await Promise.all([
   run('map: dots, neighborhoods, photos up close, replay', desktop, async (p) => {
     await open(p, '#/map');
     await p.waitForFunction(() => window.__phitiMap?.getLayer('dots'));
-    await p.getByRole('radio', { name: 'Neighborhoods' }).click();
+    await p.getByRole('button', { name: 'Neighborhoods' }).click();
     await p.waitForSelector('.legend li:nth-child(3)');
-    await p.getByRole('radio', { name: 'Photos' }).click();
+    await p.getByRole('button', { name: 'Photos', exact: true }).click();
     await p.evaluate(() => { window.__phitiMap.jumpTo({ center: [-75.158, 39.9415], zoom: 17 }); });
     await p.waitForSelector('.pin .tile');
     await p.locator('.play-btn').click();

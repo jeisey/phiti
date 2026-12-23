@@ -255,7 +255,7 @@ body[data-view=map] #view { padding: 0; }
 .map-panel { position: absolute; left: var(--gut); top: 14px; display: grid; gap: 10px; justify-items: start; background: var(--wall); padding: 12px; border-radius: 6px; box-shadow: var(--shadow); max-width: 300px; }
 .seg { display: inline-flex; flex-wrap: wrap; border: 2px solid var(--ink); border-radius: 4px; overflow: hidden; width: fit-content; }
 .seg button { border: 0; background: none; padding: 7px 12px; font-size: 15px; font-weight: 600; }
-.seg button[aria-checked=true] { background: var(--ink); color: var(--wall); }
+.seg button[aria-pressed=true] { background: var(--ink); color: var(--wall); }
 .play-btn { background: var(--red); border-color: var(--red); color: var(--on-red); }
 :root[data-theme=dark] .play-btn { color: #131415; }
 .legend { font-size: 14px; display: grid; gap: 6px; width: 100%; }

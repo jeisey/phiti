@@ -1,6 +1,6 @@
 // The photo view: one piece, everything known about it, and ways to keep walking.
 import { db, st, res, on, go, rowOf, photoURL, rowsAtAddress, nearby, similar, linkTo, hashFor, hoodName, isSaved, toggleSaved, median } from './store.js';
-import { h, icon, street, dateLong, timeOf, lasted, num, plural, toast, buff, isoDay } from './ui.js';
+import { h, icon, street, dateLong, timeOf, lasted, plural, toast, buff, isoDay } from './ui.js';
 import { strip } from './wall.js';
 import { sticker, wallLife } from './context.js';
 import { themeLabel } from './filters.js';
@@ -148,4 +148,3 @@ async function share() {
   try { await navigator.clipboard.writeText(location.href); toast('Link copied'); }
   catch { toast('Copy the address bar to share this photo'); }
 }
-export { num };

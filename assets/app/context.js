@@ -1,9 +1,8 @@
 // What sits at the head of the wall: the opening statement, or a profile of the writer,
 // neighborhood or address being looked at.
-import { db, st, res, loadHoods, median, hoodName, linkTo, go, select, rowsAtAddress } from './store.js';
-import { h, s, num, plural, dateShort, street, lasted, monthLabel, showTip, hideTip, pct, fitted } from './ui.js';
+import { db, st, res, loadHoods, median, hoodName, linkTo, go, rowsAtAddress } from './store.js';
+import { h, s, num, plural, dateShort, street, lasted, showTip, hideTip, pct, fitted } from './ui.js';
 import { writerBySlug } from './filters.js';
-import { strip } from './wall.js';
 
 export function intro() {
   const m = db.man;
@@ -171,4 +170,3 @@ export function miniMap(rows, { hoods = [], zoom = -1 } = {}) {
 export function eachRing(g, fn) {
   for (const poly of g.type === 'Polygon' ? [g.coordinates] : g.coordinates) poly.forEach(fn);
 }
-export { strip, select, monthLabel };

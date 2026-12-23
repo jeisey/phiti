@@ -75,8 +75,7 @@ export function street(str) {
   return str.toLowerCase()
     .replace(/(^|[\s&/(-])([a-z])/g, (_, a, b) => a + b.toUpperCase())
     .replace(/\b0+(\d+(?:st|nd|rd|th)\b)/gi, '$1')
-    .replace(/\b(Mc)([a-z])/g, (_, a, b) => a + b.toUpperCase())
-    .replace(/&/g, '&');
+    .replace(/\bMc([a-z])/g, (_, a) => `Mc${a.toUpperCase()}`);
 }
 
 const ICONS = {

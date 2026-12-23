@@ -1,5 +1,5 @@
 // The wall: a windowed mosaic. Only tiles near the viewport exist in the DOM, so all ~100k scroll smoothly.
-import { db, st, res, on, photoURL, hashFor, isSaved, hoodName } from './store.js';
+import { db, st, photoURL, hashFor, isSaved } from './store.js';
 import { h, street, dateShort, lasted, buff, monthLabel, icon } from './ui.js';
 import { setPlayhead } from './timeline.js';
 
@@ -145,4 +145,3 @@ export function strip(title, rows, { note, more, max = 24 } = {}) {
     h('h3', null, title, note && h('small', null, note), more),
     h('div', { class: 'row', tabindex: 0, role: 'group', 'aria-label': title }, rows.slice(0, max).map((r) => tile(r, { caption: false }))));
 }
-export { hoodName, on, res };

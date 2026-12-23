@@ -1,10 +1,8 @@
 // Who's up: the All-City ranking. With no filters it is the full-history score;
 // with filters it becomes "who's up here, then", ranked by photos.
-import { db, st, go, linkTo, rowAt, hasFilters } from './store.js';
-import { h, num, plural, dateShort, photoAlt } from './ui.js';
+import { db, st, go, linkTo, rowAt, hasFilters, photoURL } from './store.js';
+import { h, num, plural, photoAlt, street, showTip, hideTip } from './ui.js';
 import { sticker, topWriters } from './context.js';
-import { photoURL } from './store.js';
-import { street, showTip, hideTip } from './ui.js';
 
 const KEYS = [['score', 'All-City score'], ['ups', 'Ups'], ['spread', 'Spread'], ['run', 'Run'], ['fresh', 'Fresh']];
 const WHY = {
@@ -29,8 +27,8 @@ export function mount(root) {
         h('div', null, h('p', null, 'phiti reads the names on the wall out of every photo it can, then groups the ones that keep coming back. ',
           filtered ? 'Ranked by photos inside your filters.' : WHY[by]),
         c.scanned < c.photos && h('p', { class: 'fine' }, `So far ${num(c.scanned)} of ${num(c.photos)} photos have been scanned and ${num(c.attributed)} carry a name we can read. Ranks will move as the rest are read.`),
-        !filtered && h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Rank by' }, KEYS.map(([k, t]) =>
-          h('button', { type: 'button', role: 'radio', 'aria-checked': String(k === by), onclick: () => { by = k; paint(); } }, t))))),
+        !filtered && h('div', { class: 'seg', role: 'group', 'aria-label': 'Rank by' }, KEYS.map(([k, t]) =>
+          h('button', { type: 'button', 'aria-pressed': String(k === by), onclick: () => { by = k; paint(); } }, t))))),
       list.length ? h('section', { class: 'podium' }, list.slice(0, 5).map(({ w, n }, i) => slap(w, n, i))) : h('div', { class: 'empty' }, h('h2', { class: 'tall' }, 'No names yet'),
         h('p', null, 'None of the photos in this selection carry a name we could read.'),
         h('button', { class: 'btn', type: 'button', onclick: () => go({ hood: '', area: '', zip: '', at: '', q: '', from: null, to: null, theme: [], status: '', writer: '' }) }, 'Show everyone')),
@@ -67,4 +65,3 @@ function spark(years) {
   const max = Math.max(1, ...years);
   return h('span', { class: 'spark', onpointerleave: hideTip }, years.map((n, i) => h('i', { style: { height: `${n ? Math.max(8, (n / max) * 100) : 0}%` }, onpointerenter: (e) => showTip(e.clientX, e.clientY, h('strong', null, 2014 + i), plural(n, 'photo')) })));
 }
-export { dateShort };

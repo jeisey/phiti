@@ -1,7 +1,7 @@
 // The map: every photo as a GPU-drawn dot, a play button that replays the decade,
 // heat and neighborhood views, and the photos themselves once you zoom in close.
 import * as maplibregl from '../vendor/maplibre-gl.mjs';
-import { db, st, go, loadHoods, select, linkTo, on } from './store.js';
+import { db, st, go, loadHoods, select, linkTo } from './store.js';
 import { h, icon, num, plural, monthLabel, showTip, hideTip, reduced, street } from './ui.js';
 import { setPlayhead } from './timeline.js';
 import { eachRing } from './context.js';
@@ -113,8 +113,8 @@ export function mount(root) {
   const playBtn = h('button', { class: 'btn play-btn', type: 'button', onclick: togglePlay }, icon('play', true), h('span', null, 'Replay the years'));
   const modes = [['dots', 'Photos'], ['heat', 'Heat'], ['hoods', 'Neighborhoods']];
   let mode = 'dots';
-  const seg = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Map style' }, modes.map(([k, t]) =>
-    h('button', { type: 'button', role: 'radio', 'aria-checked': String(k === mode), data: { k }, onclick: () => setMode(k) }, t)));
+  const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Map style' }, modes.map(([k, t]) =>
+    h('button', { type: 'button', 'aria-pressed': String(k === mode), data: { k }, onclick: () => setMode(k) }, t)));
   const wrap = h('div', { class: 'map-wrap' }, box, clock, h('div', { class: 'map-panel' }, seg, playBtn, legend));
   root.append(wrap);
 
@@ -177,7 +177,7 @@ export function mount(root) {
   function setMode(k) {
     mode = k;
     if (k !== 'dots') stop();
-    seg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.k === k)));
+    seg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.k === k)));
     if (!ready) return;
     dots.hidden = k !== 'dots';
     map.setLayoutProperty('heat', 'visibility', k === 'heat' ? 'visible' : 'none');
@@ -368,4 +368,3 @@ function sqMiles(g) {
   });
   return Math.max(a * k, 0.01);
 }
-export { on };
