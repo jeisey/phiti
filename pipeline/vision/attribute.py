@@ -32,11 +32,10 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
-from ..clean import media_key
 from .imaging import hamming
 from .lexicon import COMMON, SHORT, SIGN
 from .safety import MARK, ascii_upper, canon, is_blocked, looks_like_plate, redact, words
-from .store import VISION, Request, dumps, load_requests, load_scan, photo_index, write_atomic
+from .store import VISION, Request, dumps, load_requests, load_scan, media_url, photo_index, write_atomic
 
 
 @dataclass(frozen=True)
@@ -403,7 +402,7 @@ class Overrides:
     rename: dict[str, str] = field(default_factory=dict)
     reject: set[str] = field(default_factory=set)
     split: set[tuple[str, str]] = field(default_factory=set)  # (name, target); target "" = from everything
-    drop: set[tuple[str, str]] = field(default_factory=set)  # (name, photo key or 311 request number)
+    drop: set[tuple[str, str]] = field(default_factory=set)  # (name, photo key, photo URL or 311 request number)
 
     def forbids(self, a: str, b: str) -> bool:
         return (a, b) in self.split or (b, a) in self.split or (a, "") in self.split
@@ -430,7 +429,7 @@ def load_overrides(path: Path = VISION / "overrides.csv") -> Overrides:
             elif act == "split":
                 o.split.add((key, canon(target)))
             elif act == "drop":
-                o.drop.add((key, media_key(target) if "/" in target else target))
+                o.drop.add((key, target))
             else:
                 raise ValueError(f"{path}:{i}: unknown action '{act}' (merge, rename, reject, split, drop)")
     for k in list(o.merge):  # follow chains a->b->c, refuse loops
@@ -597,7 +596,7 @@ def attribute(rows: dict[str, dict], owner: dict[str, Request], streets: frozens
         wrong = {x for n, x in ov.drop if n in (t, canon(name))}
         hits = []
         for k, o in occ.items():
-            if k in wrong or str(owner[k].id) in wrong:
+            if wrong & {k, str(owner[k].id), media_url(k)}:
                 continue
             also = second[t][k].conf if spelled[k] != t and k in second.get(t, {}) else 0.0
             c = hit_confidence(o, t, spelled[k], e, t in soft, near=_has_neighbour(k, occ, owner), also=also, calib=calib)
@@ -612,6 +611,10 @@ def attribute(rows: dict[str, dict], owner: dict[str, Request], streets: frozens
         writers.append(Writer(name, chosen or t, variants, sorted(hits), e))
 
     writers.sort(key=lambda w: (-w.evidence.photos, w.name))
+    for w in reversed(writers[1:]):
+        if (other := _same_paint(w, writers[: writers.index(w)])) and w.slug not in trusted:
+            rejected[w.slug] = (f"same paint as {other}", w.evidence)
+            writers.remove(w)
     used: set[str] = set()
     for w in writers:
         base = re.sub(r"[^a-z0-9]+", "-", ascii_upper(w.slug).lower()).strip("-") or "writer"
@@ -624,6 +627,23 @@ def attribute(rows: dict[str, dict], owner: dict[str, Request], streets: frozens
     }  # fmt: skip
     hidden |= {a for a, b in ov.merge.items() if b in hidden}
     return Result(writers, coverage, rejected, sorted(hidden))
+
+
+def _same_paint(w: Writer, bigger: list[Writer]) -> str | None:
+    """The better-known writer already credited for most of the very paint this name was read from.
+    DOBLE next to PRAISE DOBLER is a misreading of it, not a second person."""
+    for b in bigger:
+        at = {k: box for k, _, box in b.hits}
+        if 2 * sum(k in at and _overlap(box, at[k]) > 0.5 for k, _, box in w.hits) > len(w.hits):
+            return b.name
+    return None
+
+
+def _overlap(a: list[float], b: list[float]) -> float:
+    """Share of the smaller box that lies inside the other."""
+    w = min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0])
+    h = min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1])
+    return max(0.0, w) * max(0.0, h) / max(1e-9, min(a[2] * a[3], b[2] * b[3]))
 
 
 def _display(t: str, occ: Iterable[Occ]) -> str:

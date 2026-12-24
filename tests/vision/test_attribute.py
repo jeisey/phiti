@@ -346,6 +346,17 @@ def test_misread_halves_of_a_two_word_name_are_the_same_writer(city, photo):
     assert list(w) == ["PRAZE DOBLIN"] and len(w["PRAZE DOBLIN"].hits) == 24
 
 
+def test_two_names_read_from_the_same_paint_are_one_writer(city, photo):
+    owner = city(30)
+    at = lambda t, x, w: {"t": t, "c": 0.95, "b": [x, 0.3, w, 0.1], "g": 0.9}  # noqa: E731
+    def seen(second):  # noqa: E306
+        rows = {k: {**photo(k, "X"), "reads": [at("KAVEXOR", 0.1, 0.4), *([second] if i < 8 else [])]} for i, k in enumerate(owner)}
+        return attribute(rows, owner)
+    res = seen(at("XORAB", 0.35, 0.14))
+    assert list(names(res)) == ["KAVEXOR"] and res.rejected["XORAB"][0] == "same paint as KAVEXOR"
+    assert set(names(seen(at("XORAB", 0.55, 0.14)))) == {"KAVEXOR", "XORAB"}  # beside it: two people
+
+
 def test_two_writers_who_share_some_walls_stay_two(city, photo):
     owner = city(12)
     left, right = {"t": "REZO", "c": 0.95, "b": [0.1, 0.3, 0.2, 0.1], "g": 0.9}, {"t": "KAVEX", "c": 0.95, "b": [0.32, 0.3, 0.2, 0.1], "g": 0.9}
