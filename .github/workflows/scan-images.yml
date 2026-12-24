@@ -4,6 +4,7 @@ name: Scan images
 #   weekly            photos that have never been scanned, plus earlier download failures
 #   by hand           anything, including the first full pass over every photo
 #   overrides.csv     re-credits photos after a human correction; no scanning
+#   data/lore/        rebuilds the site with the new stories; no scanning
 on:
   schedule:
     - cron: "52 11 * * 1"
@@ -30,7 +31,7 @@ on:
         default: none
   push:
     branches: [main]
-    paths: [data/vision/overrides.csv]
+    paths: [data/vision/overrides.csv, "data/lore/**"]
 
 permissions:
   contents: read

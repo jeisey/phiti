@@ -74,7 +74,7 @@ is, nearby signage and nearby hits. 0.75 and up shows as "read", 0.5 to 0.75 as 
 ## How good is it?
 
 **The full scan** (December 2026) covers 99,572 of 99,581 photos; the other 9 could not be downloaded. Text
-was found on 60,904 of them, signs included. 199 writers are credited with 2,475 photos.
+was found on 60,904 of them, signs included. 199 writers are credited with 2,472 photos.
 
 **Credits are nearly always right.** 288 credits picked at random were checked against the photo by eye: 283
 are right, 98% (95% interval: 96% to 99%). The 5 wrong ones were two signs, two other names and one PRAISE

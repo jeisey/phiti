@@ -14,6 +14,7 @@ import numpy as np
 import pandas as pd
 
 from . import clean, config, geo, store, validate
+from .lore import Lore
 from .migrate_legacy import load_zip_area
 from .site_vision import VisionData
 
@@ -108,7 +109,7 @@ def median_days(df: pd.DataFrame) -> float | None:
 
 def build(
     out: Path = config.SITE_DIR, requests_dir: Path = config.REQUESTS_DIR, vision_dir: Path = config.VISION_DIR,
-    as_of: pd.Timestamp | None = None, state_path: Path = config.STATE_JSON,
+    as_of: pd.Timestamp | None = None, state_path: Path = config.STATE_JSON, lore_dir: Path = config.LORE_DIR,
 ) -> dict:
     """Write the site payload; returns the manifest."""
     out = Path(out)
@@ -138,6 +139,10 @@ def build(
 
     data_through = df.requested_at.max()
     writers, hits = vision.site_writers(df, years, ix["hoods"], data_through)
+    lore = Lore.load(lore_dir)
+    for w in writers:
+        if story := lore.of(w["name"]):
+            w["lore"] = story
     nearest = vision.nearest_photos(df)
     entries = []
     for y in years:

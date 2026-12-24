@@ -9,7 +9,8 @@ City 311 API ──ingest──▶ data/requests/YYYY.csv ──┐
                                                   ├─build──▶ site-data/   (what the browser loads)
 Photos ──scan──▶ data/vision/scan/YYYY.jsonl ─────┤
                  data/vision/emb/YYYY.npz    ─────┤
-  attribute ──▶  data/vision/writers.json ────────┘
+  attribute ──▶  data/vision/writers.json ────────┤
+Published stories ─────▶ data/lore/ ──────────────┘
 ```
 
 ## 1. Canonical requests: `data/requests/YYYY.csv`
@@ -142,6 +143,16 @@ Everything the browser loads. Minified JSON (GitHub Pages gzips it). All integer
  "top":[[year,row],…up to 12 best photos]}]}
 ```
 Array order = writerIdx = rank order.
+
+A writer whose name is in `data/lore/` also has `lore`:
+```json
+{"story":"…","sources":[{"t":"Streets Dept","u":"https://…","y":"2018"}],
+ "meaning":{"kind":"firsthand|reported|motif|community","text":"…","src":[1]},"aka":["Kaddy"]}
+```
+`meaning`, `aka` and a source's `y` (year, where the address gives it) are left out when unknown. `src` counts
+from 1 into `sources`. Names are compared without case, spaces and punctuation; look-alike spellings never
+match. `data/lore/matches.csv` (`writer,entry,note`) overrides that by hand, with an empty `entry` meaning "somebody else".
+
 **All-City score** (0–100) = `100 * (0.45*ups + 0.25*spread + 0.20*run + 0.10*fresh)`, where
 ups = log(1+n)/log(1+max n), spread = log(1+hoods)/log(1+max hoods), run = active months / max active
 months, fresh = exp(-days since last hit / 365) measured against `data_through`.

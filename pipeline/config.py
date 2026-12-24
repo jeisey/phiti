@@ -7,12 +7,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 # Trial runs point PHITI_DATA_DIR at a scratch folder (pipeline/vision/store.py reads it too). Everything
-# is then read from and written to that folder, the built site included. Only data/ref is still shared.
+# is then read from and written to that folder, the built site included. Only data/ref and data/lore are still shared.
 _TRIAL = os.environ.get("PHITI_DATA_DIR")
 DATA = Path(_TRIAL) if _TRIAL else ROOT / "data"
 REQUESTS_DIR = DATA / "requests"
 REF_DIR = ROOT / "data" / "ref"
 VISION_DIR = DATA / "vision"
+LORE_DIR = ROOT / "data" / "lore"
 SITE_DIR = DATA / "site-data" if _TRIAL else ROOT / "site-data"
 ZIP_AREA_CSV = REF_DIR / "zip_area.csv"
 HOODS_GEOJSON = REF_DIR / "neighborhoods.geojson"
