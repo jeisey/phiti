@@ -73,18 +73,25 @@ is, nearby signage and nearby hits. 0.75 and up shows as "read", 0.5 to 0.75 as 
 
 ## How good is it?
 
-**On real photos.** 100 photos spread over all years and areas were labelled by hand. In 23 of them a
-person can read a name for certain, 34 names in all. The scanner reads
+**The full scan** (December 2026) covers 99,572 of 99,581 photos; the other 9 could not be downloaded. Text
+was found on 60,904 of them, signs included. 199 writers are credited with 2,475 photos.
 
-| | of 34 names |
+**Credits are nearly always right.** 288 credits picked at random were checked against the photo by eye: 283
+are right, 98% (95% interval: 96% to 99%). The 5 wrong ones were two signs, two other names and one PRAISE
+GOD. Afterwards all 340 credits below 0.75 were checked as well, and the 23 wrong ones removed. Every
+writer's name was looked at on several photos before it was published.
+
+**Most tags are missed**, so a writer's count is a floor, not a total. 100 other photos spread over all years
+and areas were labelled by hand, 33 names a person can read for certain. The scanner reads
+
+| | of 33 names |
 |---|---|
-| exactly right, first reading | 26% |
-| same, counting runners-up | 32% |
-| right, give or take look-alike letters | 38% |
+| exactly right, first reading | 24% |
+| same, counting runners-up | 27% |
+| right, give or take look-alike letters | 33% |
 
-So most tags are missed, and a writer's count is a floor, not a total. Credits are the safer half: a name
-has to come back at several places before it counts. In the first 2,100 photos of the full scan that
-gave 4 writers with 17 credits, and all 17 are right.
+Only 2 of the 33 are credited to a writer: most names there turn up too rarely, or are misread too
+differently each time, to pass the rules above.
 
 **On drawn pictures.** Everything below comes from `tests/vision/synth.py` (marker and spray fonts, warped
 and distressed, on brick, block and shutters). It is useful for comparing settings, not as a forecast.
@@ -130,7 +137,7 @@ Edit `data/vision/overrides.csv` (on github.com is fine; saving it re-credits ev
 | `reject` | `KAOS` | | never a writer again, and gone from the words shown on photos |
 | `merge` | `REZOE` | `REZO` | two spellings, one writer |
 | `split` | `REZD` | `REZO` | stop folding REZD into REZO (leave the target blank for: into anything) |
-| `rename` | `REZO` | `Rezo One` | change how the name is written on the site |
+| `rename` | `REZO` | `Rezo One` | change how the name is written on the site; with the same name twice, vouch for a writer the rules refuse |
 | `drop` | `REZO` | `15302117` | this one photo is not theirs; the target is its 311 request number or its URL |
 
 `python -m pipeline.vision.attribute --explain NAME` says why a name is or is not a writer. If a whole
@@ -176,20 +183,12 @@ photos. Shard files are kept as workflow artifacts for 90 days for this reason. 
 
 ## Cost
 
-Measured on a 4-core cloud machine, photos already downloaded: 5.1 photos a second reading names. Per
-photo and core that is about 0.72 s of OCR and 0.03 s of decoding. Themes should add about 0.07 s
-(timed on an untrained network of the same shape).
+The full scan took 7.5 hours on one 4-core cloud machine: 3.7 photos a second, with downloading, reading and
+themes. 20 GitHub runners have not been tried; at the same speed they would need about 25 minutes, at a third
+of it a little over an hour. Jobs stop cleanly after 325 minutes and the next run continues. Merging,
+crediting and building the full city take about 2 minutes together.
 
-| all 98,492 photos | |
-|---|---|
-| that machine alone | about 6 hours |
-| 20 GitHub runners with 4 cores as fast | about 20 minutes |
-| 20 GitHub runners with 4 cores at a third of the speed | about 1 hour |
-
-Download time comes on top and has not been measured. Jobs stop cleanly after 325 minutes and the next run
-continues. Merging, crediting and building the full city take about 2 minutes together.
-
-In git: about 30 MB of scan text, 10 MB of vectors and under 1 MB of writers for the whole city. Weekly
+In git: 28 MB of scan text, 10 MB of vectors and 0.2 MB of writers for the whole city. Weekly
 runs rewrite the current year's files.
 
 ## Privacy

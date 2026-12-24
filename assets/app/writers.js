@@ -28,7 +28,10 @@ export function mount(root) {
         h('h1', { class: 'tall' }, scope ? `Who's up in ${scope}` : filtered ? "Who's up in this selection" : "Who's up"),
         h('div', null, h('p', null, 'phiti reads the names on the wall out of every photo it can, then groups the ones that keep coming back. ',
           filtered ? 'Ranked by photos inside your filters.' : WHY[by]),
-        c.scanned < c.photos && h('p', { class: 'fine' }, `So far ${num(c.scanned)} of ${num(c.photos)} photos have been scanned and ${num(c.attributed)} carry a name we can read. Ranks will move as the rest are read.`),
+        // A few photos can never be downloaded, so "done" is 99%.
+        h('p', { class: 'fine' }, c.scanned < c.photos * 0.99
+          ? `So far ${num(c.scanned)} of ${num(c.photos)} photos have been scanned and ${num(c.attributed)} carry a name we can read. Ranks will move as the rest are read.`
+          : `${num(c.attributed)} of ${num(c.photos)} photos carry a name we are sure enough of. Most tags are too wild to read, so every count is a minimum.`),
         !filtered && h('div', { class: 'seg', role: 'group', 'aria-label': 'Rank by' }, KEYS.map(([k, t]) =>
           h('button', { type: 'button', data: { k }, 'aria-pressed': String(k === by), onclick: () => { by = k; paint(); } }, t))))),
       list.length ? h('section', { class: 'podium' }, list.slice(0, 5).map(({ w, x }, i) => slap(w, x, i))) : h('div', { class: 'empty' }, h('h2', { class: 'tall' }, 'No names yet'),
