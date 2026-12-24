@@ -91,7 +91,6 @@ merge,DMAS,NOMAS,the N and O run together
 merge,NMAS,NOMAS,the N and O run together
 rename,SKINOSTK,SKINO STK,SKINO with an arrow to STK
 merge,STK,SKINO STK,SKINO over STK in the same paint
-rename,COFER,EOFER,the E is round like a C
 merge,BETIMONEY,BET,BET MONEY with the same arrow
 rename,DEPELHE,DEPECHE,the C is read as an L
 rename,UCKFU,UCKFU,checked by eye: a real writer
@@ -128,3 +127,24 @@ drop,KLONE,49b2133b11ae41059d83e5b44d635b89,a bus zone sign
 drop,SKINO STK,5c1d9b16b79dc48c65fc7c850ee0b6f2,the crew without the name
 drop,SKINO STK,86903f8e62f561660e0287ccdfee5a69,the crew without the name
 drop,NOMAS,a5967437fe5079088334fa63c32d3299,not this name
+merge,COFER,GOFER,the G has square corners
+merge,EOFER,GOFER,the G has square corners
+merge,GAUNA,SAUNA,the S is read as a G
+merge,GHOS,GHOST,the T runs into the S
+merge,NEWSE,NEWSES,the last letter is worn
+merge,PETCOY,PETCO,PETCO YR
+merge,TUPH,TUPHER,same hand with and without the end
+rename,LOWLYL,LOWLVL,the V is read as a Y
+rename,SEW40,SEW.40,written with a dot
+reject,RAVOJT,,a stencil of the word REVOLT
+drop,ANGRY,27b6214910bb0a79b273a8bdc16533a0,a stencil of an angry face
+drop,ANGRY,3841aca8a82c70de51464957aeb7130e,a printed sticker
+drop,ANGRY,77e228738d26071186ed0d380d43eda8,a printed sticker
+drop,ANGRY,ac09383a008491c0118e36414239de50,a printed poster
+drop,ANGRY,b8d5d3dd74f46383bff79270e34ffcbe,a printed sticker
+drop,APEC,59e14631357a757f0985dc6d863a2241,a bus shelter ad
+rename,RAKS,RAKS,checked by eye: a real writer
+rename,WIGR,WIGR,checked by eye: a real writer
+rename,VRAP,VRAP,checked by eye: a real writer
+rename,ANGRY,ANGRY,checked by eye: a real writer
+drop,TUPHER,7235d52dd2dd66ab0e412c844ba05705,part of a sentence

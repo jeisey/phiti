@@ -39,6 +39,13 @@ def small(tmp_path):
     return tmp_path
 
 
+@pytest.fixture(scope="module")
+def real(tmp_path_factory):
+    """(folder, manifest) of the committed data, built once because it takes a while. Only read it."""
+    out = tmp_path_factory.mktemp("real")
+    return out, build_site.build(out, as_of=AS_OF)
+
+
 def build(root, vision=None, out="site"):
     return build_site.build(root / out, root / "requests", vision or root / "none", as_of=AS_OF, state_path=root / "none.json")
 
@@ -73,9 +80,8 @@ def test_round_trip_small(small):
     assert (m["open"], m["closed"], m["closed_undated"], m["photos"]) == (1, 6, 1, 6)
 
 
-def test_round_trip_of_the_real_data(tmp_path):
-    build_site.build(tmp_path, as_of=AS_OF)
-    assert_round_trip(tmp_path, config.REQUESTS_DIR)
+def test_round_trip_of_the_real_data(real):
+    assert_round_trip(real[0], config.REQUESTS_DIR)
 
 
 def test_same_inputs_give_identical_files(small):
@@ -291,9 +297,9 @@ def test_committed_data_passes_every_error_check():
     assert validate.failures(found, allow_stale=True) == []
 
 
-def test_the_headline_median_is_the_one_the_browser_computes(tmp_path):
-    m = build_site.build(tmp_path, as_of=AS_OF)
-    c = pd.concat([pd.Series(load(tmp_path, e["requests"])["c"]) for e in m["years"]])
+def test_the_headline_median_is_the_one_the_browser_computes(real):
+    out, m = real
+    c = pd.concat([pd.Series(load(out, e["requests"])["c"]) for e in m["years"]])
     assert m["median_days"] == pytest.approx(c[c >= 0].median() / 10, abs=0.051)
 
 
