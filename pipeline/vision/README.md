@@ -54,7 +54,8 @@ is often second.
 2. is not a brand, an everyday word, a slur, a phone number or a plate. LOVE is on more walls
    than any writer, so no count can clear a dictionary word; `rename` in overrides.csv can. Nor is it
    what is left of such a word (REE for FREE), two of them read as one (DONOT), or one word of a
-   message over several lines, so somebody a message is about does not end up listed as a writer;
+   message over several lines, nor an ordinary first name (ANDREW): the person a message or a flyer
+   is about must not end up listed as a writer;
 3. shows up in at least 3 different photos, at 3 places, on 2 days, with repeats of one photo counted
    once. A word that is also a Philadelphia street needs 8 photos at 6 places, mostly off that street;
 4. moves around: if more than half the sightings are at one address, it is that address's sign;

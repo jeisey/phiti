@@ -183,6 +183,12 @@ def test_two_ordinary_words_read_as_one_are_not_a_name(city, photo, text):
     assert not attribute(rows, owner).writers
 
 
+def test_first_names_need_a_person_to_vouch_for_them(city, photo):
+    rows, owner = wall(city, photo, [("ANDREW", 20), ("REZO", 5)])
+    assert set(names(attribute(rows, owner))) == {"REZO"}
+    assert set(names(attribute(rows, owner, overrides=Overrides(rename={"ANDREW": "ANDREW"})))) == {"ANDREW", "REZO"}
+
+
 def test_a_word_in_a_sentence_over_several_lines_is_not_a_name(city, photo):
     """Nobody's name should be lifted out of a message about them."""
     owner = city(6)
@@ -258,9 +264,17 @@ def test_dropping_single_photos(city, photo, tmp_path):
     f.write_text(f"action,name,target,note\ndrop,REZO,{owner[mine[0]].id},a poster\ndrop,Rezo,https://d17aqltn7cihbm.cloudfront.net/uploads/large_{mine[1]},\n")
     w = names(attribute(rows, owner, overrides=load_overrides(f)))
     assert {k for k, _, _ in w["REZO"].hits} == set(mine[2:]) and len(w["KAOS"].hits) == 4
-    # Too few left: not a writer any more.
+    # Too few left, or nothing: not a writer any more.
+    assert "REZO" not in names(attribute(rows, owner, overrides=Overrides(drop={("REZO", k) for k in mine})))
     res = attribute(rows, owner, overrides=Overrides(drop={("REZO", k) for k in mine[:5]}))
     assert "REZO" not in names(res)
+
+
+def test_a_renamed_misreading_takes_in_the_right_spelling(city, photo):
+    rows, owner = wall(city, photo, [("HELROCH", 6), ("HELROCK", 5), ("HEGROCK", 4), ("COMERA", 6), ("CAMERA", 9)])
+    o = Overrides(rename={"HELROCH": "HELROCK", "COMERA": "CAMERA"}, merge={"HEGROCK": "HELROCK"})
+    w = attribute(rows, owner, overrides=o).writers
+    assert sorted((x.name, len(x.hits)) for x in w) == [("CAMERA", 6), ("HELROCK", 15)]  # the nine are signs
 
 
 def test_split_keeps_a_variant_out(city, photo):

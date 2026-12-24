@@ -51,7 +51,9 @@ class Params:
     place_m: float = 75.0
     max_place_share: float = 0.5  # more than this at one spot, and it is that spot's sign
     noise_factor: float = 2.0  # assume OCR repeats itself this much more than the noise model says
-    noise_alpha: float = 0.05  # flukes tolerated among all strings as likely as this one
+    # Flukes tolerated among all strings as likely as this one. The estimate is pessimistic, since the letter
+    # pairs are learned from real names too: none of 21 names between 0.05 and 0.5 was noise when looked at.
+    noise_alpha: float = 0.5
     max_variant_ratio: float = 0.34  # a misread is rarer than the name it is a misread of
     sure_variant_ratio: float = 0.1  # this much rarer, and it is a misread even if read with confidence
     max_phrase_ratio: float = 0.6  # mostly seen inside longer lines: a slogan or a sign
@@ -514,8 +516,7 @@ def fold_compounds(photos: dict[str, dict[str, Occ]], p: Params) -> dict[str, st
                 left, top = min(ax, bx), min(ay, by)
                 box = [left, top, round(max(ax + aw, bx + bw) - left, 4), round(max(ay + ah, by + bh) - top, 4)]
                 occ[t] = Occ(k, f"{x.raw} {y.raw}", max(x.conf, y.conf), box, x.on_sign and y.on_sign, 1, x.in_text and y.in_text, paint=None if x.paint is None or y.paint is None else (x.paint + y.paint) / 2)
-            elif x or y:
-                o = x or y
+            elif (o := x or y) and (a if x else b) not in COMMON | SIGN:  # BIG alone is not BIG REZO
                 occ[t] = Occ(k, f"{a} {b}", 0.8 * o.conf, o.box, o.on_sign, o.n_words, o.in_text, paint=o.paint)
         names[t] = f"{a} {b}"
     return names
@@ -532,6 +533,11 @@ def attribute(rows: dict[str, dict], owner: dict[str, Request], streets: frozens
 
     # Rejecting a spelling beats merging it: its photos then count for nobody.
     alias = {a: b for a, b in ov.merge.items() if a not in ov.reject}
+    # HELROCH renamed to HELROCK: photos where it was read right belong to it as well. But a tag that spells
+    # an ordinary word (a rename to CAMERA) does not get every sign with that word.
+    for a, shown in ov.rename.items():
+        if (b := canon(shown)) != a and b not in ov.rename and b not in ov.reject and b not in alias and b not in COMMON | SIGN:
+            alias = {k: a if t == b else t for k, t in alias.items()} | {b: a}
     by_name: dict[str, dict[str, Occ]] = defaultdict(dict)
     for k, occ in photos.items():
         for t, o in occ.items():
@@ -572,10 +578,15 @@ def attribute(rows: dict[str, dict], owner: dict[str, Request], streets: frozens
             for k, o in by_name[m].items():
                 if k not in occ:
                     occ[k], spelled[k] = o, m
+        chosen = ov.rename.get(t) or compound.get(t)
+        wrong = {x for n, x in ov.drop if n in (t, canon(chosen or t))}
+        wrong = {k for k in {*occ, *second.get(t, ())} if wrong & {k, str(owner[k].id), media_url(k)}} if wrong else set()
+        occ = {k: o for k, o in occ.items() if k not in wrong}
+        if not occ:
+            continue
         e = weigh(occ, owner, ph, p)
         e.chance = noise.expected(t)
         e.flukes = noise.flukes(t, ev[t].photos, p.noise_factor)
-        chosen = ov.rename.get(t) or compound.get(t)
         name = chosen or _display(t, by_name[t].values())
         why = _refuse(t, e, ev[t], t in soft, t in trusted, p)
         if t in ov.reject or canon(name) in ov.reject:
@@ -591,13 +602,10 @@ def attribute(rows: dict[str, dict], owner: dict[str, Request], streets: frozens
             rejected[t] = (why, e)
             continue
         for k, o in second.get(t, {}).items():
-            if k not in occ:
+            if k not in occ and k not in wrong:
                 occ[k], spelled[k] = o, t
-        wrong = {x for n, x in ov.drop if n in (t, canon(name))}
         hits = []
         for k, o in occ.items():
-            if wrong & {k, str(owner[k].id), media_url(k)}:
-                continue
             also = second[t][k].conf if spelled[k] != t and k in second.get(t, {}) else 0.0
             c = hit_confidence(o, t, spelled[k], e, t in soft, near=_has_neighbour(k, occ, owner), also=also, calib=calib)
             if c >= p.hit_floor:

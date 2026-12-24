@@ -1,10 +1,10 @@
 action,name,target,note
-rename,HELROCH,HELROCK,the last letter is a K on all three walls
+merge,HELROCH,HELROCK,the last letter is a K on all three walls
 merge,GULAR,IRREGULAR,written as ir / regular over two lines
 merge,DARK,DARKWING,written as DARK / WING over two lines
 merge,RAWGO,RAWG,the box after the name read as an O
 rename,PANGO,RANGO,the first letter is an R
-rename,EORACK,3ORACK,starts with a 3
+merge,EORACK,THIRTYRACK,written 30RACK: the same name in digits
 rename,SHUDDER,SHUDDER TO THINK,always these three words
 merge,PRAIS,PRAISEDOBLER,the end of the word is cut off or worn
 drop,MILK,92102f4716024d769f848d0448ebc0b1,a milk and bread sign
@@ -16,3 +16,50 @@ drop,ESTATE,d6feb5cb3b981aa03f0325c9efc713c7,a printed shop sign
 rename,MORGUE,MORGUE,checked by eye: a real writer
 rename,GUDON,GUDON,checked by eye: a real writer
 merge,DOBLE,PRAISEDOBLER,the last letter is lost
+merge,GLEAK,GLEAKS,same hand with and without the S
+merge,OBABE,OBABER,same hand with and without the R
+merge,NYON,NYLON,the L runs into the N
+merge,EBM,CBM,the C has square corners
+merge,HEGROCK,HELROCK,the L is read as a G
+merge,ULAR,IRREGULAR,written as ir / reg / ular over several lines
+merge,EGULAR,IRREGULAR,written as ir / reg / ular over several lines
+merge,NOCHILL,NOVAX,NOVAX / NOCHILL in the same paint
+rename,QUET,QUEJ,the last letter is a J
+rename,FUNKO,FUNKO,checked by eye: a real writer
+rename,BLUD,BLUD,checked by eye: a real writer
+rename,ROAE,ROAE,checked by eye: a real writer
+rename,BOAN,BOAN,checked by eye: a real writer
+merge,ATACTS,TACT,TACT with a crown
+merge,ATACT,TACT,TACT with a crown
+merge,NALON,NYLON,the L runs into the Y
+merge,NKON,NYLON,the L runs into the N
+merge,NHON,NYLON,the L runs into the N
+merge,THIRTY,THIRTYRACK,the second word was not read
+merge,BORACK,THIRTYRACK,written 30RACK
+merge,VEST,DIEVEST,written DIE / VEST over two lines
+merge,SKD,SKID,the I is thin
+merge,SHID,SKID,the K is read as an H
+merge,HRAP,KRAP,the K is read as an H
+merge,BORO,BARO,the A is round
+merge,CAMERE,COMERA,the same cursive tag
+rename,COMERA,CAMERA,a tag in cursive and not the word on signs
+rename,ABBENT,ABSENT,the S is read as a B
+rename,MATREX,MATRIX,the I is read as an E
+rename,NARLAN,NARLAN,checked by eye: a real writer
+rename,TREATS,TREATS,checked by eye: a real writer
+rename,KRAP,KRAP,checked by eye: a real writer
+rename,WISH,WISH,checked by eye: a real writer
+rename,SEETO,SEETO,checked by eye: a real writer
+rename,DAS,DAS,checked by eye: a real writer
+rename,ORAB,ORAB,checked by eye: a real writer
+rename,IMC,IMC,checked by eye: a real writer
+rename,DMB,DMB,checked by eye: a real writer
+rename,CHOP,CHOP,checked by eye: a real writer
+rename,TSU,TSU,checked by eye: a real writer
+rename,TMAN,TMAN,checked by eye: a real writer
+drop,DIEVEST,ddbcf94cd985cbec8de7ee2b69575f3b,WEST on a road sign
+drop,MOKA,ed658bbe6b48fcb75ec28b3482b3bdb8,moratorium on a poster
+drop,CHOP,https://d290exp2w7b7sm.cloudfront.net/images/2026/12/20/762d67d7-1bfe-4642-82b1-55266a6f23e9.jpg,a shop sign
+rename,FARTH,EARTH,the E is read as an F
+merge,VAX,NOVAX,NO / VAX in the same red paint
+drop,MAAR,f88d8f63cc537c0f3014c82834feb4b6,misread; the others are one printed sticker
