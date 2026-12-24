@@ -157,7 +157,7 @@ export function photoURL(r) {
 
 const EMPTY = { hood: '', area: '', zip: '', at: '', writer: '', theme: [], status: '', q: '', from: null, to: null, sort: 'new', junk: false, p: null };
 export const st = { view: 'wall', ...EMPTY };
-const VIEWS = new Set(['wall', 'map', 'writers', 'trends', 'blackbook']);
+const VIEWS = new Set(['wall', 'map', 'writers', 'trends', 'blackbook', 'about']);
 
 export function readHash() {
   const [path, query = ''] = location.hash.replace(/^#\/?/, '').split('?');

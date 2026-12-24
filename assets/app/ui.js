@@ -113,6 +113,8 @@ export const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const BUFFS = ['putty', 'battleship', 'tan', 'brick', 'sage'];
 export const buff = (id) => `var(--buff-${BUFFS[(id * 7) % BUFFS.length]})`;
 
+const touch = matchMedia('(pointer: coarse)');
+
 /** Anchored popover menu; closes on outside press, Escape, or when `close()` is called. */
 let openMenu = null;
 export const closeMenu = () => openMenu?.close();
@@ -120,7 +122,8 @@ export function menu(anchor, build) {
   // The chips are redrawn as data arrives, so compare what they stand for, not the elements.
   const isAnchor = (el) => el?.closest?.('[data-label]')?.dataset.label === anchor.dataset.label;
   if (openMenu) { const same = isAnchor(openMenu.anchor); openMenu.close(); if (same) return; }
-  const el = h('div', { class: 'menu', role: 'dialog', 'aria-label': anchor.dataset.label || anchor.textContent });
+  const el = h('div', { class: 'menu', role: 'dialog', tabindex: -1, 'aria-label': anchor.dataset.label || anchor.textContent });
+  const chip = () => (anchor.isConnected ? anchor : document.querySelector(`[data-label="${CSS.escape(anchor.dataset.label || '')}"]`));
   const close = (refocus) => {
     if (openMenu?.el !== el) return;
     openMenu = null;
@@ -128,25 +131,32 @@ export function menu(anchor, build) {
     anchor.setAttribute('aria-expanded', 'false');
     document.removeEventListener('pointerdown', outside, true);
     removeEventListener('keydown', esc, true);
-    removeEventListener('resize', shut);
-    if (refocus) (anchor.isConnected ? anchor : document.querySelector(`[data-label="${CSS.escape(anchor.dataset.label || '')}"]`))?.focus();
+    removeEventListener('resize', place);
+    visualViewport?.removeEventListener('resize', place);
+    if (refocus) chip()?.focus();
   };
-  const shut = () => close();
+  // A phone's keyboard and address bar resize the page as they come and go, so a resize moves the menu
+  // and never closes it. The keyboard covers the page without shrinking it: only visualViewport knows.
+  const place = () => {
+    const r = chip()?.getBoundingClientRect(), seen = visualViewport ? visualViewport.offsetTop + visualViewport.height : innerHeight;
+    if (!r?.height) return; // the header is folded away
+    el.style.left = `${Math.max(8, Math.min(r.left, innerWidth - el.offsetWidth - 8))}px`;
+    el.style.top = `${r.bottom + 6}px`;
+    el.style.maxHeight = `${Math.max(120, Math.min(innerHeight, seen) - r.bottom - 20)}px`;
+  };
   const outside = (e) => { if (!el.contains(e.target) && !isAnchor(e.target)) close(); };
   const esc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); close(true); } };
   openMenu = { anchor, el, close };
   build(el, close);
   document.body.append(el);
-  const r = anchor.getBoundingClientRect();
-  const w = el.offsetWidth;
-  el.style.left = `${Math.max(8, Math.min(r.left, innerWidth - w - 8))}px`;
-  el.style.top = `${r.bottom + 6}px`;
-  el.style.maxHeight = `${Math.max(180, innerHeight - r.bottom - 20)}px`;
+  place();
   anchor.setAttribute('aria-expanded', 'true');
   document.addEventListener('pointerdown', outside, true);
   addEventListener('keydown', esc, true);
-  addEventListener('resize', shut);
-  el.querySelector('input, button')?.focus({ preventScroll: true });
+  addEventListener('resize', place);
+  visualViewport?.addEventListener('resize', place);
+  // On a touch screen, focusing a search field would throw the keyboard over the list. Tap it to type.
+  (touch.matches ? el : el.querySelector('input, button') || el).focus({ preventScroll: true });
 }
 
 /** One shared tooltip for charts and the timeline. */

@@ -59,6 +59,7 @@ const views = {
   map: lazy(() => import('./map.js')),
   writers: lazy(() => import('./writers.js')),
   trends: lazy(() => import('./trends.js')),
+  about: lazy(() => import('./about.js')),
 };
 function lazy(load) {
   return (root) => {
@@ -99,7 +100,7 @@ function chrome() {
   const n = saved().length, c = document.getElementById('book-count');
   c.textContent = num(n); c.hidden = !n;
   document.getElementById('search').placeholder = `Search a street, neighborhood or ${db.writers.length ? 'writer' : 'ZIP code'}`;
-  const names = { wall: st.hood || st.writer || '', map: 'Map', writers: 'Writers', trends: 'Trends', blackbook: 'Blackbook' };
+  const names = { wall: st.hood || st.writer || '', map: 'Map', writers: 'Writers', trends: 'Trends', blackbook: 'Blackbook', about: 'About' };
   document.title = names[st.view] ? `${names[st.view]} | phiti` : 'phiti: Philadelphia graffiti explorer';
 }
 

@@ -46,9 +46,10 @@ function writerProfile(w) {
     ['Fresh', w.parts.fresh, `last seen ${dateShort(minOf(w.last))}`],
   ];
   return h('section', { class: 'profile writer' },
-    h('div', { class: 'lead' },
+    h('div', { class: `lead${w.lore ? ' told' : ''}` },
       sticker(w.name, { tilt: -2, tone: idx % 3 === 1 ? 'blue' : 'red' }),
-      h('p', { class: 'rank' }, h('b', null, `No. ${num(w.rank)}`), ` of ${plural(db.writers.length, 'writer')}`)),
+      h('p', { class: 'rank' }, h('b', null, `No. ${num(w.rank)}`), ` of ${plural(db.writers.length, 'writer')}`),
+      w.lore && lore(w.lore)),
     h('div', { class: 'facts-col' },
       h('h2', null, `All-City score ${Math.round(w.score)}`),
       h('ul', { class: 'meters' }, parts.map(([label, v, note]) => h('li', null,
@@ -61,6 +62,20 @@ function writerProfile(w) {
       h('p', { class: 'chips' }, w.hoods.slice(0, 5).map(([i, n]) => h('a', { class: 'pill', href: linkTo({ hood: hoodName(i), writer: w.slug }) }, hoodName(i), h('small', null, num(n))))),
       w.with.length > 0 && h('p', { class: 'chips' }, h('span', { class: 'fine' }, 'Often on the same wall as'),
         w.with.map(([i]) => h('a', { class: 'pill hand', href: linkTo({ writer: db.writers[i].slug }) }, db.writers[i].name)))));
+}
+
+const MEANING = { firsthand: 'What the name means', reported: 'What the name is said to mean', motif: 'What the image means', community: 'How people read it' };
+/** What has been published about a writer, with its sources. Only names in our dictionary have this. */
+function lore({ story, meaning, aka, sources }) {
+  const out = (i, ...kids) => h('a', { href: sources[i].u, target: '_blank', rel: 'noopener', 'aria-label': `Source ${i + 1}: ${sources[i].t}` }, kids);
+  return h('section', { class: 'lore' },
+    h('h2', { class: 'tall' }, 'Lore'),
+    h('p', { class: 'story' }, story),
+    meaning && h('div', { class: 'meaning' }, h('h3', null, MEANING[meaning.kind]), h('p', null, meaning.text, meaning.src.map((n) => h('sup', null, out(n - 1, n))))),
+    aka && h('p', null, 'Also known as ', h('b', null, aka.join(', ')), '.'),
+    h('div', { class: 'fine' },
+      h('ol', { 'aria-label': 'Sources' }, sources.map(({ t, y }, i) => h('li', null, `${i + 1}. `, out(i, y ? `${t}, ${y}` : t)))),
+      h('p', null, 'Matched by name. Two people can write the same one.')));
 }
 const minOf = (iso) => (Date.parse(`${iso.slice(0, 10)}T00:00:00Z`) - Date.UTC(2014, 0, 1)) / 60000;
 const issueURL = (w) => `https://github.com/jeisey/phiti/issues/new?title=${encodeURIComponent(`Writer name: ${w.name}`)}&body=${encodeURIComponent(`What should "${w.name}" say, or should it be removed?\n\n${location.href}`)}`;

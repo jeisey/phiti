@@ -220,6 +220,21 @@ await Promise.all([
     const list = JSON.parse(await fs.readFile(path.join(DATA, 'writers.json'), 'utf8')).writers;
     if (list.some((w) => w.hoods.length === 8 && w.n > 200)) assert(Math.max(...hoods) > 8, 'neighborhoods are counted, not capped at the list of eight');
   }),
+  hasWriters && run('lore: told with its sources, and only where there is some', desktop, async (p) => {
+    const { writers } = JSON.parse(await fs.readFile(path.join(DATA, 'writers.json'), 'utf8'));
+    const told = writers.find((w) => w.lore?.meaning) || writers.find((w) => w.lore), plain = writers.find((w) => !w.lore);
+    await open(p, `#/?writer=${plain.slug}`); await p.waitForSelector('.profile.writer');
+    assert(await p.locator('.lore').count() === 0, `${plain.name} has no lore to show`);
+    if (!told) return;
+    await open(p, '#/writers'); await p.getByRole('button', { name: 'Lore', exact: true }).click();
+    assert(await p.locator('.slap, .board tbody tr').count() === Math.min(60, writers.filter((w) => w.lore).length), 'the Lore list has every writer with a story');
+    await p.locator(`a[href$="writer=${told.slug}"]`).first().click();
+    await p.waitForSelector('.lore .story');
+    assert(await p.locator('.lore .story').textContent() === told.lore.story, 'the story');
+    assert(await p.locator('.lore .meaning').count() === (told.lore.meaning ? 1 : 0), 'the meaning, if there is one');
+    const links = await p.locator('.lore li a').evaluateAll((els) => els.map((a) => a.href));
+    assert(links.join() === told.lore.sources.map((x) => new URL(x.u).href).join(), 'every source is linked, in order');
+  }),
   man.themes?.length > 0 && man.coverage?.scanned > 0 && run('styles and junk filter use the vision payload', desktop, async (p) => {
     await open(p);
     const all = await tally(p);
@@ -236,6 +251,50 @@ await Promise.all([
     await p.locator('.wall .tile').first().click(); await p.waitForSelector('#piece[open] .info'); await p.locator('.shut').click();
     await p.locator('#nav [data-view=trends]').click(); await p.waitForSelector('.chart');
     await p.locator('#nav [data-view=map]').click(); await p.waitForFunction(() => window.__phitiMap?.getLayer('dots'));
+  }),
+  run('about: three sections in order, short lines, filters out of the way', phone, async (p) => {
+    await open(p); await p.locator('#nav [data-view=about]').tap(); await p.waitForSelector('.about');
+    assert((await p.locator('.about h2').allTextContents()).join('|') === 'Why we made this|How it works|History', 'sections');
+    for (const line of await p.locator('.how li span').allTextContents()) assert(line.split(/\s+/).length <= 10, `over ten words: ${line}`);
+    assert(await p.locator('#filters').isHidden() && await p.locator('#timeline').isHidden(), 'nothing to filter here');
+    assert(await p.locator('.about section:last-child .prose a').count() === 8, 'the history keeps its links');
+    assert(await p.title() === 'About | phiti', 'title');
+    for (const width of [320, 360, 830]) { await p.setViewportSize({ width, height: 760 }); const over = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth); assert(over <= 0, `${over}px too wide at ${width}`);
+      const nav = await p.locator('#nav a').evaluateAll((els) => els.map((a) => a.getBoundingClientRect()).every((r, i, all) => r.right <= innerWidth + 1 && (!i || r.left >= all[i - 1].right - 1))); assert(nav, `menu does not fit at ${width}`); }
+    await p.locator('#nav [data-view=wall]').tap(); await p.waitForSelector('.wall .tile');
+    assert(await p.locator('#filters').isVisible(), 'filters are back');
+  }),
+  run('phone: every filter menu stays open while the keyboard comes and goes', phone, async (p) => {
+    await open(p); await p.waitForSelector('.wall .tile');
+    const { width, height } = phone.viewport;
+    for (const label of ['Where', 'Dates', 'Writer', 'Style and subject', 'Open or closed']) {
+      const chip = p.locator(`#filters [data-label="${label}"]`);
+      if (!await chip.count()) continue;
+      await chip.tap(); await p.waitForSelector('.menu');
+      const typing = () => p.evaluate(() => document.activeElement.matches('input[type=search]'));
+      assert(!await typing(), `${label}: opening the menu must not bring up the keyboard`);
+      const field = p.locator('.menu input[type=search]');
+      if (await field.count()) await field.tap();
+      await p.setViewportSize({ width, height: height - 300 }); // what the page sees when a keyboard slides in
+      await p.waitForTimeout(150);
+      assert(await p.locator('.menu').count() === 1, `${label}: the keyboard closed the menu`);
+      const box = await p.locator('.menu').boundingBox();
+      assert(box.y + box.height <= height - 300, `${label}: the menu runs under the keyboard`);
+      if (await field.count()) assert(await typing(), `${label}: the field lost its focus`);
+      await p.setViewportSize({ width, height });
+      // Chrome on Android leaves the page its size and only shrinks the part that can be seen.
+      await p.evaluate((h) => { Object.defineProperty(visualViewport, 'height', { value: h, configurable: true }); visualViewport.dispatchEvent(new Event('resize')); }, height - 300);
+      const seen = await p.locator('.menu').boundingBox();
+      assert(seen.y + seen.height <= height - 300, `${label}: the menu runs under a keyboard laid over the page`);
+      await p.evaluate(() => { delete visualViewport.height; visualViewport.dispatchEvent(new Event('resize')); });
+      await p.waitForTimeout(150);
+      assert(await p.locator('.menu').count() === 1, `${label}: hiding the keyboard closed the menu`);
+      await chip.tap(); await p.waitForSelector('.menu', { state: 'detached' });
+    }
+    await p.locator('#filters [data-label=Where]').tap();
+    await p.locator('.menu .opts button').first().tap();
+    await p.waitForFunction(() => location.hash.includes('hood='));
+    assert(await p.locator('.menu').count() === 0, 'choosing closes the menu');
   }),
 ].filter(Boolean));
 await browser.close();

@@ -4,15 +4,20 @@
 
 *phiti* is "Philadelphia" plus "graffiti". It sounds like **fee**-TEE.
 
+## Why?
+
+A mini-hackathon on a Friday night. Philadelphians had sent 311 a decade of graffiti photos, and we wanted a way to look through them.
+
 ## What you can do
 
 | View | What it is |
 |---|---|
 | **Wall** | Every photo in one endless mosaic. Filter by neighborhood, address, dates, writer, style, or whether it is still up. |
 | **Map** | Every photo as a dot. Replay the years, switch to heat or neighborhoods, or zoom in until the dots become the photos. |
-| **Writers** | Names read off the walls by software, ranked by All-City score. Each writer gets a page: where they get up, when, and alongside whom. |
+| **Writers** | Names read off the walls by software, ranked by All-City score. Each writer gets a page: where they get up, when, and alongside whom. Some have **lore**: what has been published about the name, with sources. |
 | **Trends** | How long graffiti lasts, which walls keep getting hit, when people report it, which neighborhoods are heating up. Charts follow your filters. |
 | **Blackbook** | Photos you save, kept in your browser. |
+| **About** | Why this exists, how it works, and a short history of Philadelphia graffiti. |
 
 The black drips under the header are reports per month. Drag across them to choose dates.
 
@@ -25,7 +30,8 @@ No server and no build step. GitHub Pages serves plain files; scheduled GitHub A
 ```
 City 311 API ─ingest─▶ data/requests/*.csv ─┐
                                             ├─build─▶ site-data/*.json ─▶ index.html + assets/app
-311 photos ───scan───▶ data/vision/ ────────┘
+311 photos ───scan───▶ data/vision/ ────────┤
+Published stories ───▶ data/lore/ ──────────┘
 ```
 
 * [`docs/DATA_CONTRACT.md`](docs/DATA_CONTRACT.md): every file and field, and the rules they follow.
@@ -58,6 +64,10 @@ Only requests with a photo are kept. From March to November 2026 the city publis
 ## About the writer names
 
 Software reads the names, so some are wrong and many tags are not readable at all. phiti groups *names painted on walls*. It does not identify people, and it scrubs phone numbers, plates and slurs from anything it reads. To fix or remove a name, open an issue or edit `data/vision/overrides.csv`.
+
+### Lore
+
+`data/lore/philly_graffiti_lore.json` is a dictionary of 647 names seen in Philadelphia between 2000 and 2026, with public sources and no legal names. A writer whose name is in it gets its story on the next build. The same name can belong to two people, so `data/lore/matches.csv` lists the exceptions: leave `entry` empty to break a match, or fill it in to join two spellings of one writer. Saving either file on `main` rebuilds the site.
 
 ## Credits
 
