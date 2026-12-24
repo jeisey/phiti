@@ -84,3 +84,47 @@ rename,TOBER,TOBER,checked by eye: a real writer
 rename,SOSA,SOSA,checked by eye: a real writer
 merge,BIERO,MAAR,the first half of HIERO MAAR
 merge,PIERO,MAAR,the first half of HIERO MAAR
+merge,CHAOS,GAY CHAOS,GAY & CHAOS over two lines
+merge,CAUNA,SAUNA,the S is open and reads as a C
+merge,OATHE,LOATHE,the L stands apart
+merge,DMAS,NOMAS,the N and O run together
+merge,NMAS,NOMAS,the N and O run together
+rename,SKINOSTK,SKINO STK,SKINO with an arrow to STK
+merge,STK,SKINO STK,SKINO over STK in the same paint
+rename,COFER,EOFER,the E is round like a C
+merge,BETIMONEY,BET,BET MONEY with the same arrow
+rename,DEPELHE,DEPECHE,the C is read as an L
+rename,UCKFU,UCKFU,checked by eye: a real writer
+merge,UFEM,UCKFU,written UF-3M: UCKFU 3M cut short
+drop,BREAD,292fa1c84450e1d4154742c531d72e7b,a deli sign
+drop,BREAD,92102f4716024d769f848d0448ebc0b1,a milk and bread sign
+drop,BREAD,d315cc3cc1a5123469f8701e2d16e0c1,a shop sign
+drop,BREAD,1904afdf5c3a2b5dafc7f53d93dc5368,a price list
+drop,GARS,f7b82ac2c69aba2c4b47a4c0c5cd5d3a,a parking sign
+drop,RONE,7def8a7db24737856707635001dcbfdd,ROAE on the wall
+drop,RONE,4877163980c1f6cf39bf6becbdedc9be,ROME on the wall
+drop,RONE,b010d8599655a8d0a6a6092062b90737,part of a sentence
+drop,RONE,26545e0cc4afd38fd452f1b6cdbead9d,ROAE on the wall
+rename,NOS,NOS,checked by eye: a real writer
+rename,EXPERT,EXPERT,checked by eye: a real writer
+rename,REW,REW,checked by eye: a real writer
+rename,CAPS,CAPS,checked by eye: a real writer
+rename,SHUE,SHUE,checked by eye: a real writer
+rename,TOMB,TOMB,checked by eye: a real writer
+rename,NLF,NLF,checked by eye: a real writer
+rename,BREAD,BREAD,checked by eye: a real writer
+rename,CASUAL,CASUAL,checked by eye: a real writer
+rename,BROCK,BROCK,checked by eye: a real writer
+rename,ERROR,ERROR,checked by eye: a real writer
+merge,CHADS,GAY CHAOS,the O has a slash through it
+drop,GAY CHAOS,7750da500e7904929eefe11682f58f15,another name
+drop,AONE,3c3550ed963037a7c2596f15740f4f8f,KLONE on the wall
+drop,AONE,640443904108e5b18ad2d7816e1d8d34,KLONE on the wall
+drop,AONE,6c3b392209ea90158765d96fe9a7f808,KLONE on the wall
+drop,AONE,34a40f2cf8906f5975c4c8bb1a8d426b,another name
+drop,AONE,d57bfda79a6bb3b5e5ab2f5a68e303ba,not clear enough
+drop,AONE,a1d0c166746ff604e18396c1aa51d1cc,not clear enough
+drop,KLONE,49b2133b11ae41059d83e5b44d635b89,a bus zone sign
+drop,SKINO STK,5c1d9b16b79dc48c65fc7c850ee0b6f2,the crew without the name
+drop,SKINO STK,86903f8e62f561660e0287ccdfee5a69,the crew without the name
+drop,NOMAS,a5967437fe5079088334fa63c32d3299,not this name
