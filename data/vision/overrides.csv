@@ -1,2 +1,14 @@
 action,name,target,note
 rename,HELROCH,HELROCK,the last letter is a K on all three walls
+merge,GULAR,IRREGULAR,written as ir / regular over two lines
+merge,DARK,DARKWING,written as DARK / WING over two lines
+merge,RAWGO,RAWG,the box after the name read as an O
+rename,PANGO,RANGO,the first letter is an R
+rename,EORACK,3ORACK,starts with a 3
+rename,SHUDDER,SHUDDER TO THINK,always these three words
+merge,PRAIS,PRAISEDOBLER,the end of the word is cut off or worn
+drop,MILK,92102f4716024d769f848d0448ebc0b1,a milk and bread sign
+drop,WAYLON,0c0582a1296d4a4f9f9e3d5b70de64e6,a Waylon Jennings poster
+drop,REW,446914cf0596dfac30de19ed39b2d718,a neon sign
+merge,BING,BONG,BING and BONG stacked in the same paint on the same walls
+rename,BONG,BING BONG,one writer

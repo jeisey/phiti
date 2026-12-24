@@ -32,8 +32,9 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
+from ..clean import media_key
 from .imaging import hamming
-from .lexicon import COMMON, SIGN
+from .lexicon import COMMON, SHORT, SIGN
 from .safety import MARK, ascii_upper, canon, is_blocked, looks_like_plate, redact, words
 from .store import VISION, Request, dumps, load_requests, load_scan, photo_index, write_atomic
 
@@ -55,6 +56,7 @@ class Params:
     max_variant_ratio: float = 0.34  # a misread is rarer than the name it is a misread of
     sure_variant_ratio: float = 0.1  # this much rarer, and it is a misread even if read with confidence
     max_phrase_ratio: float = 0.6  # mostly seen inside longer lines: a slogan or a sign
+    max_text_ratio: float = 0.5  # mostly seen among everyday words: part of a sentence
     min_alt_len: int = 4  # a three-letter runner-up says very little
     min_alt_share: float = 0.08
     hit_floor: float = 0.5
@@ -152,6 +154,7 @@ class Occ:
     box: list[float]
     on_sign: bool  # next to, but not on, a line of signage
     n_words: int  # words on the same line
+    in_text: bool = False  # another line right next to it has an everyday word
     alt: bool = False  # not the winning reading of this paint, one of the runners-up
     paint: float | None = None  # how painted the lettering looks, if the image model has looked
 
@@ -200,16 +203,18 @@ def occurrences(row: dict, p: Params = P) -> dict[str, Occ]:
         r = {**r, "t": redact(r["t"])}  # already done by the scanner; repeated so newer rules reach old scans
         (signs if _is_sign(r, p) else rest).append(r)
     out: dict[str, Occ] = {}
+    plain = [r for r in rest if any(canon(w) in COMMON and len(canon(w)) >= 3 for w in words(r["t"]))]
     for r in rest:
         if r["c"] < p.min_read_conf:
             continue
+        in_text = any(r is not s and _near(r["b"], s["b"]) for s in plain)
         on_sign = "g" not in r and any(_near(r["b"], s["b"]) for s in signs)  # paint next to print is still paint
         for text, box in names_in_line(r["t"], r["b"], aspect):
             t = canon(text)
             if not p.min_len <= len(t) <= p.max_len or not usable(text, t):
                 continue
             if t not in out or out[t].conf < r["c"]:
-                out[t] = Occ(row["k"], text, r["c"], box, on_sign, len(words(r["t"])), paint=r.get("g"))
+                out[t] = Occ(row["k"], text, r["c"], box, on_sign, len(words(r["t"])), in_text, paint=r.get("g"))
     return out
 
 
@@ -277,6 +282,7 @@ class Evidence:
     place_share: float = 0.0
     sign_share: float = 0.0
     phrase_share: float = 0.0
+    text_share: float = 0.0
     paint: float = 1.0  # how painted it looks, in the middle one of its sightings
     conf: float = 0.0
     chance: float = 0.0  # sightings expected from OCR noise alone
@@ -338,7 +344,7 @@ def weigh(occ: dict[str, Occ], owner: dict[str, Request], ph: dict[str, str], p:
     return Evidence(
         photos=n, places=len(per_place), days=len({owner[s[0]].at[:10] for s in sight}),
         place_share=max(per_place.values()) / n, sign_share=sum(o.on_sign for o in first) / n,
-        phrase_share=sum(o.n_words >= 3 for o in first) / n, conf=sum(o.conf for o in first) / n, sightings=sight,
+        phrase_share=sum(o.n_words >= 3 for o in first) / n, text_share=sum(o.in_text for o in first) / n, conf=sum(o.conf for o in first) / n, sightings=sight,
         paint=statistics.median([o.paint for o in first if o.paint is not None] or [1.0]),
     )  # fmt: skip
 
@@ -397,6 +403,7 @@ class Overrides:
     rename: dict[str, str] = field(default_factory=dict)
     reject: set[str] = field(default_factory=set)
     split: set[tuple[str, str]] = field(default_factory=set)  # (name, target); target "" = from everything
+    drop: set[tuple[str, str]] = field(default_factory=set)  # (name, photo key or 311 request number)
 
     def forbids(self, a: str, b: str) -> bool:
         return (a, b) in self.split or (b, a) in self.split or (a, "") in self.split
@@ -412,8 +419,8 @@ def load_overrides(path: Path = VISION / "overrides.csv") -> Overrides:
             act, key = act.lower(), canon(name)
             if not act or act.startswith("#"):
                 continue
-            if not key or (act in ("merge", "rename") and not canon(target)):
-                raise ValueError(f"{path}:{i}: '{act}' needs a name" + (" and a target" if act in ("merge", "rename") else ""))
+            if not key or (act in ("merge", "rename", "drop") and not canon(target)):
+                raise ValueError(f"{path}:{i}: '{act}' needs a name" + (" and a target" if act in ("merge", "rename", "drop") else ""))
             if act == "merge":
                 o.merge[key] = canon(target)
             elif act == "rename":
@@ -422,8 +429,10 @@ def load_overrides(path: Path = VISION / "overrides.csv") -> Overrides:
                 o.reject.add(key)
             elif act == "split":
                 o.split.add((key, canon(target)))
+            elif act == "drop":
+                o.drop.add((key, media_key(target) if "/" in target else target))
             else:
-                raise ValueError(f"{path}:{i}: unknown action '{act}' (merge, rename, reject, split)")
+                raise ValueError(f"{path}:{i}: unknown action '{act}' (merge, rename, reject, split, drop)")
     for k in list(o.merge):  # follow chains a->b->c, refuse loops
         seen, t = {k}, o.merge[k]
         while t in o.merge:
@@ -436,6 +445,23 @@ def load_overrides(path: Path = VISION / "overrides.csv") -> Overrides:
 
 
 # ------------------------------------------------------------------ writers
+
+
+class Pieces:
+    """Recognises what is left of an ordinary word when its edge is worn, cut off or misread: REE is
+    FREE, ARKING is PARKING, and DONOT or FREEGAZA are two such words read as one."""
+
+    def __init__(self, rows: Iterable[dict]):
+        self.seen: Counter = Counter()  # ordinary word -> photos it is on, painted or printed
+        for r in rows:
+            self.seen.update({canon(w) for x in r.get("reads", ()) for w in words(x["t"])} & (COMMON | SIGN))
+
+    def of(self, t: str, photos: int) -> str | None:
+        for i in range(2, len(t) - 1):
+            if t[:i] in COMMON | SIGN | SHORT and t[i:] in COMMON | SIGN and len(t) - i >= 3:
+                return f"{t[:i]} {t[i:]}"
+        near = [w for w, n in self.seen.items() if n >= photos and w != t and (t in w or (len(t) >= 5 and distance(t, w) <= tolerance(len(t))))]
+        return max(near, key=lambda w: self.seen[w], default=None)
 
 
 @dataclass
@@ -474,21 +500,24 @@ def fold_compounds(photos: dict[str, dict[str, Occ]], p: Params) -> dict[str, st
         pairs.update((a, b) for a, x in often for b, y in often if a != b and _follows(x, y))
     names: dict[str, str] = {}
     used: set[str] = set()
+    likely = NameIndex(t for t in single if t not in COMMON and t not in SIGN)
     for (a, b), n in sorted(pairs.items(), key=lambda x: (-x[1], x[0])):
         t = a + b
         if n < p.min_photos or n < 0.6 * max(single[a], single[b]) or len(t) > p.max_len + 6 or (a in COMMON and b in COMMON) or used & {a, b}:
             continue
         used |= {a, b}
+        # PRAIS and DOBLEC are PRAISE and DOBLER with a letter lost, so they are this writer too.
+        slips = {h: {h} | {u for _, u in likely.near(h) if single[u] <= p.max_variant_ratio * single[h]} for h in (a, b)}
         for k, occ in photos.items():
-            x, y = occ.pop(a, None), occ.pop(b, None)
+            x, y = (max(found, key=lambda o: o.conf) if (found := [o for u in slips[h] if (o := occ.pop(u, None))]) else None for h in (a, b))
             if x and y:
                 (ax, ay, aw, ah), (bx, by, bw, bh) = x.box, y.box
                 left, top = min(ax, bx), min(ay, by)
                 box = [left, top, round(max(ax + aw, bx + bw) - left, 4), round(max(ay + ah, by + bh) - top, 4)]
-                occ[t] = Occ(k, f"{x.raw} {y.raw}", max(x.conf, y.conf), box, x.on_sign and y.on_sign, 1, paint=None if x.paint is None or y.paint is None else (x.paint + y.paint) / 2)
+                occ[t] = Occ(k, f"{x.raw} {y.raw}", max(x.conf, y.conf), box, x.on_sign and y.on_sign, 1, x.in_text and y.in_text, paint=None if x.paint is None or y.paint is None else (x.paint + y.paint) / 2)
             elif x or y:
                 o = x or y
-                occ[t] = Occ(k, f"{a} {b}", 0.8 * o.conf, o.box, o.on_sign, o.n_words, paint=o.paint)
+                occ[t] = Occ(k, f"{a} {b}", 0.8 * o.conf, o.box, o.on_sign, o.n_words, o.in_text, paint=o.paint)
         names[t] = f"{a} {b}"
     return names
 
@@ -518,10 +547,9 @@ def attribute(rows: dict[str, dict], owner: dict[str, Request], streets: frozens
     ev = {t: weigh(o, owner, ph, p) if len(o) > 1 else Evidence(1, 1, 1, 1.0, conf=next(iter(o.values())).conf) for t, o in by_name.items()}
     noise = NoiseModel({t: e.photos for t, e in ev.items()})
     trusted = set(alias.values()) | set(ov.rename)  # a person has vouched for these names
-    # A shop word can be a writer's name if it is mostly seen painted, but like a street it has to prove itself.
-    soft = streets | {t for t, o in by_name.items() if t in SIGN and all(x.paint is not None for x in o.values())}
-    soft -= trusted
-    never = (COMMON | (SIGN - soft)) - trusted
+    soft = streets - trusted
+    never = (COMMON | SIGN) - trusted
+    pieces = Pieces(rows.values())
 
     # Names seen most first; each either starts a cluster or is folded into an earlier, bigger one.
     roots: dict[str, list[str]] = {}
@@ -558,14 +586,19 @@ def attribute(rows: dict[str, dict], owner: dict[str, Request], streets: frozens
             why = "street sign"
         elif t in never:
             why = "common word"
+        elif not why and t not in trusted and (whole := pieces.of(t, e.photos)):
+            why = f"piece of {whole}"
         if why:
             rejected[t] = (why, e)
             continue
         for k, o in second.get(t, {}).items():
             if k not in occ:
                 occ[k], spelled[k] = o, t
+        wrong = {x for n, x in ov.drop if n in (t, canon(name))}
         hits = []
         for k, o in occ.items():
+            if k in wrong or str(owner[k].id) in wrong:
+                continue
             also = second[t][k].conf if spelled[k] != t and k in second.get(t, {}) else 0.0
             c = hit_confidence(o, t, spelled[k], e, t in soft, near=_has_neighbour(k, occ, owner), also=also, calib=calib)
             if c >= p.hit_floor:
@@ -669,6 +702,8 @@ def _refuse(t: str, e: Evidence, own: Evidence, soft: bool, trusted: bool, p: Pa
         return "looks printed"
     if e.phrase_share > p.max_phrase_ratio:
         return "part of longer text"
+    if e.text_share > p.max_text_ratio:
+        return "part of a sentence"
     if soft and (e.photos < p.street_photos or e.places < p.street_places):
         return "street name"
     if e.flukes > p.noise_alpha:

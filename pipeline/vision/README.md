@@ -52,7 +52,9 @@ is often second.
    lettering and says painted or printed: 96% of 536 lines of known signage are called printed. In
    doubt, the middle one of all sightings of a name decides;
 2. is not a brand, an everyday word, a slur, a phone number or a plate. LOVE is on more walls
-   than any writer, so no count can clear a dictionary word; `rename` in overrides.csv can;
+   than any writer, so no count can clear a dictionary word; `rename` in overrides.csv can. Nor is it
+   what is left of such a word (REE for FREE), two of them read as one (DONOT), or one word of a
+   message over several lines, so somebody a message is about does not end up listed as a writer;
 3. shows up in at least 3 different photos, at 3 places, on 2 days, with repeats of one photo counted
    once. A word that is also a Philadelphia street needs 8 photos at 6 places, mostly off that street;
 4. moves around: if more than half the sightings are at one address, it is that address's sign;
@@ -128,6 +130,7 @@ Edit `data/vision/overrides.csv` (on github.com is fine; saving it re-credits ev
 | `merge` | `REZOE` | `REZO` | two spellings, one writer |
 | `split` | `REZD` | `REZO` | stop folding REZD into REZO (leave the target blank for: into anything) |
 | `rename` | `REZO` | `Rezo One` | change how the name is written on the site |
+| `drop` | `REZO` | `15302117` | this one photo is not theirs; the target is its 311 request number or its URL |
 
 `python -m pipeline.vision.attribute --explain NAME` says why a name is or is not a writer. If a whole
 kind of signage gets through, add the word to `lexicon.py`.

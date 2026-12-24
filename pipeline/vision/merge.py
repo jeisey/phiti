@@ -17,7 +17,7 @@ from pathlib import Path
 import numpy as np
 
 from . import embed
-from .scan import unpack_vec
+from .scan import clean_reads, unpack_vec
 from .store import VISION, better, load_requests, load_scan, photo_index, read_jsonl, write_scan
 
 
@@ -48,6 +48,9 @@ def merge(paths: list[Path], vision: Path = VISION, owner=None, *, force: bool =
     # A CDN outage or block can look like a mass deletion. Do not record it as one.
     if not force and n >= 200 and seen["gone"] > 0.6 * n:
         raise SuspiciousScan(f"{seen['gone']} of {n} photos reported gone; check the photo host, then re-run with --force if it is real")
+    for r in rows.values():  # terms blocked since a photo was scanned leave the public files too
+        if r.get("reads"):
+            clean_reads(r["reads"])
     counts = write_scan(rows, owner, vision / "scan")
     if vecs:
         embed.add(vecs, owner, vision)

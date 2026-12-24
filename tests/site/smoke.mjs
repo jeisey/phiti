@@ -216,7 +216,7 @@ await Promise.all([
     await p.waitForSelector('.profile.writer .meters');
     assert(await tally(p) > 0, 'a ranked writer has photos');
     await p.goBack(); await p.waitForSelector('.podium');
-    const hoods = await p.locator('.board .c4').evaluateAll((els) => els.slice(1).map((e) => +e.textContent));
+    const hoods = await p.locator('.podium p, .board td.c4').evaluateAll((els) => els.map((e) => +(e.textContent.match(/(\d+) neighborhood/) || [0, e.textContent])[1] || 0));
     const list = JSON.parse(await fs.readFile(path.join(DATA, 'writers.json'), 'utf8')).writers;
     if (list.some((w) => w.hoods.length === 8 && w.n > 200)) assert(Math.max(...hoods) > 8, 'neighborhoods are counted, not capped at the list of eight');
   }),

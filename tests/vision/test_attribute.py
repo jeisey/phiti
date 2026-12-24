@@ -167,6 +167,34 @@ def test_common_words_are_not_writers_unless_a_person_says_so(city, photo):
     assert set(names(attribute(rows, owner, overrides=Overrides(rename={"PEACE": "Peace"})))) == {"GHOST", "Peace"}
 
 
+@pytest.mark.parametrize("text, whole", [("REE", "FREE"), ("ARKING", "PARKING"), ("PALESTIN", "PALESTINE")])
+def test_worn_ordinary_words_are_not_names(city, photo, text, whole):
+    rows, owner = wall(city, photo, [(text, 8), (whole, 20)])
+    res = attribute(rows, owner)
+    assert not res.writers and res.rejected[text][0] == f"piece of {whole}"
+    # Where the whole word is not around, there is no reason to doubt the name.
+    rows, owner = wall(city, photo, [(text, 8)])
+    assert text in names(attribute(rows, owner))
+
+
+@pytest.mark.parametrize("text", ["DONOT", "FREEGAZA", "GOBIRDS"])
+def test_two_ordinary_words_read_as_one_are_not_a_name(city, photo, text):
+    rows, owner = wall(city, photo, [(text, 8)])
+    assert not attribute(rows, owner).writers
+
+
+def test_a_word_in_a_sentence_over_several_lines_is_not_a_name(city, photo):
+    """Nobody's name should be lifted out of a message about them."""
+    owner = city(6)
+    line = lambda t, y: {"t": t, "c": 0.95, "b": [0.2, y, 0.3, 0.1], "g": 0.9}  # noqa: E731
+    rows = {k: {**photo(k, "X"), "reads": [line("SMEDLEY", 0.3), line("THEY LIKE", 0.42), line("NOTHING", 0.54)]} for k in owner}
+    res = attribute(rows, owner)
+    assert not res.writers and "part of a sentence" in {why for why, _ in res.rejected.values()}
+    # An everyday word in a two-line name is not a sentence.
+    rows = {k: {**photo(k, "X"), "reads": [line("BIG", 0.3), line("SMEDLEY", 0.42)]} for k in owner}
+    assert list(names(attribute(rows, owner))) == ["BIG SMEDLEY"]
+
+
 def test_blocked_term_never_becomes_a_writer(city, photo, blocked):
     rows, owner = wall(city, photo, [("BLORGEN", 9), ("BL0RGEN", 9)])
     assert not attribute(rows, owner).writers
@@ -223,6 +251,18 @@ def test_rejecting_two_word_renamed_and_merged_names(city, photo):
     assert len(names(res)["REZO"].hits) == 6 and res.hidden == ["VEXA"]
 
 
+def test_dropping_single_photos(city, photo, tmp_path):
+    rows, owner = wall(city, photo, [("REZO", 7), ("KAOS", 4)])
+    mine = [k for k, r in rows.items() if r["reads"][0]["t"] == "REZO"]
+    f = tmp_path / "overrides.csv"
+    f.write_text(f"action,name,target,note\ndrop,REZO,{owner[mine[0]].id},a poster\ndrop,Rezo,https://d17aqltn7cihbm.cloudfront.net/uploads/large_{mine[1]},\n")
+    w = names(attribute(rows, owner, overrides=load_overrides(f)))
+    assert {k for k, _, _ in w["REZO"].hits} == set(mine[2:]) and len(w["KAOS"].hits) == 4
+    # Too few left: not a writer any more.
+    res = attribute(rows, owner, overrides=Overrides(drop={("REZO", k) for k in mine[:5]}))
+    assert "REZO" not in names(res)
+
+
 def test_split_keeps_a_variant_out(city, photo):
     rows, owner = wall(city, photo, [("REZO", 12), (("REZD", 0.7), 2)])
     assert len(names(attribute(rows, owner))["REZO"].hits) == 14
@@ -232,7 +272,7 @@ def test_split_keeps_a_variant_out(city, photo):
 
 def test_bad_overrides_are_reported(tmp_path):
     f = tmp_path / "overrides.csv"
-    for body in ("merge,REZO,,", "explode,REZO,,", "merge,A1B,C1D,\nmerge,C1D,A1B,"):
+    for body in ("merge,REZO,,", "drop,REZO,,", "explode,REZO,,", "merge,A1B,C1D,\nmerge,C1D,A1B,"):
         f.write_text("action,name,target,note\n" + body + "\n")
         with pytest.raises(ValueError):
             load_overrides(f)
@@ -259,7 +299,7 @@ def test_output_matches_the_contract(city, photo):
 # ------------------------------------------------------------------ paint and print
 
 
-def test_print_is_never_a_writer_and_a_painted_shop_word_may_be_one(city, photo):
+def test_print_and_shop_words_are_never_writers(city, photo):
     def marked(text, n, g):
         rows, owner = wall(city, photo, [(text, n)])
         for r in rows.values():
@@ -269,9 +309,7 @@ def test_print_is_never_a_writer_and_a_painted_shop_word_may_be_one(city, photo)
 
     assert list(marked("MASSAGE", 30, 0.08)) == []  # not in any word list, but plainly a sign
     assert list(marked("REZO", 6, 0.93)) == ["REZO"]
-    assert "CASH" in SIGN and list(marked("CASH", 5, 0.95)) == []  # painted, but too few to be sure
-    assert list(marked("CASH", 12, 0.95)) == ["CASH"]
-    assert "CASH" not in marked("CASH", 12, 0.2)
+    assert "CASH" in SIGN and list(marked("CASH", 12, 0.95)) == []  # however painted it looks
     assert list(marked("LOVE", 40, 0.99)) == []
 
 
@@ -298,6 +336,14 @@ def test_a_name_on_two_lines_is_one_writer(city, photo):
     assert list(w) == ["PRAZE DOBLIN"] and len(w["PRAZE DOBLIN"].hits) == 9
     whole = max(w["PRAZE DOBLIN"].hits, key=lambda h: h[2][3])[2]
     assert whole[1] == 0.3 and whole[3] == pytest.approx(0.22)  # the box covers both lines
+
+
+def test_misread_halves_of_a_two_word_name_are_the_same_writer(city, photo):
+    owner = city(24)
+    line = lambda t, y: {"t": t, "c": 0.95, "b": [0.2, y, 0.3, 0.1], "g": 0.9}  # noqa: E731
+    rows = {k: {**photo(k, "X"), "reads": [line("PRAZE", 0.3), line("DOBLIN" if i < 20 else "DOBLIH", 0.42)]} for i, k in enumerate(owner)}
+    w = names(attribute(rows, owner))
+    assert list(w) == ["PRAZE DOBLIN"] and len(w["PRAZE DOBLIN"].hits) == 24
 
 
 def test_two_writers_who_share_some_walls_stay_two(city, photo):

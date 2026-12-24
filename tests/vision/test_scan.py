@@ -14,7 +14,7 @@ from PIL import Image
 from pipeline.vision import SCAN_VERSION, scan
 from pipeline.vision.imaging import BadImage, decode, dhash, hamming
 from pipeline.vision.merge import SuspiciousScan, merge
-from pipeline.vision.store import better, load_scan, media_url, photo_index, read_jsonl
+from pipeline.vision.store import better, load_scan, media_url, photo_index, read_jsonl, write_scan
 
 
 def picture(w=320, h=240, fmt="JPEG", exif=None, seed=0):
@@ -295,6 +295,20 @@ def test_merge_is_repeatable_and_never_loses_good_rows(tmp_path, city):
     for p in (v / "scan").glob("*.jsonl"):
         ks = [r["k"] for r in read_jsonl(p)]
         assert ks == sorted(ks) and all(owner[k].year == int(p.stem) for k in ks)
+
+
+def test_a_term_blocked_later_leaves_the_rows_already_saved(tmp_path, city, blocked):
+    owner = city(2)
+    a, b = sorted(owner)
+    row = lambda k, t: {"k": k, "st": "ok", "mv": "1", "reads": [{"t": t, "c": 0.9, "b": [0, 0, 1, 1], "a": [["BLORGEN", 0.3], ["REZO", 0.2]]}]}  # noqa: E731
+    v = tmp_path / "vision"
+    write_scan({a: row(a, "BLORGEN WAS HERE")}, owner, v / "scan")
+    shard = tmp_path / "shard-001-of-001.jsonl"
+    shard.write_text(json.dumps(row(b, "REZO")) + "\n")
+    merge([shard], v, owner)
+    rows = load_scan(v / "scan")
+    assert rows[a]["reads"][0]["t"] == "[] WAS HERE" and rows[b]["reads"][0]["t"] == "REZO"
+    assert all(r["reads"][0]["a"] == [["REZO", 0.2]] for r in rows.values())
 
 
 def test_mass_disappearance_is_not_believed(tmp_path, city):
