@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# Browser tests
+node_modules/
+tests/site/package-lock.json
+
+# Half-written files from an interrupted run
+.*.tmp
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/

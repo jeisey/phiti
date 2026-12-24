@@ -1,0 +1,244 @@
+// Browser smoke test for the static site. Serves the repo, stubs every outside request (photos,
+// map tiles) and walks the main flows on desktop and phone sizes.
+//   node tests/site/smoke.mjs [path/to/site-data] [part of a test's name]
+import { createRequire } from 'node:module';
+import http from 'node:http';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const DATA = path.resolve(process.argv[2] || path.join(ROOT, 'site-data'));
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.woff2': 'font/woff2', '.png': 'image/png' };
+const server = http.createServer(async (req, res) => {
+  const p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  const file = p.startsWith('/site-data/') ? path.join(DATA, p.slice(11)) : path.join(ROOT, p === '/' ? 'index.html' : p);
+  try { const b = await fs.readFile(file); res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream' }); res.end(b); }
+  catch { res.writeHead(404); res.end(); }
+});
+await new Promise((r) => server.listen(0, r));
+const URL_ = `http://127.0.0.1:${server.address().port}/`;
+const PHOTO = '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800"><rect width="600" height="800" fill="#987"/></svg>';
+const man = JSON.parse(await fs.readFile(path.join(DATA, 'manifest.json'), 'utf8'));
+const hasWriters = (man.coverage?.attributed || 0) > 0;
+
+const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+let failed = 0;
+async function run(name, opts, fn) {
+  if (process.argv[3] && !name.includes(process.argv[3])) return;
+  const ctx = await browser.newContext(opts), page = await ctx.newPage(), errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|ERR_/.test(m.text())) errors.push(m.text()); });
+  await page.route((u) => u.hostname !== '127.0.0.1', (r) => (/cloudfront|force\.com/.test(r.request().url()) ? r.fulfill({ contentType: 'image/svg+xml', body: PHOTO }) : r.abort()));
+  const t = Date.now();
+  try {
+    await fn(page);
+    if (errors.length) throw new Error(`page errors: ${errors.slice(0, 3).join(' | ')}`);
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    if (over > 0) throw new Error(`page scrolls sideways by ${over}px`);
+    console.log(`ok    ${name} (${Date.now() - t} ms)`);
+  } catch (e) { failed++; console.log(`FAIL  ${name}: ${e.message}${errors.length ? ` [${errors.slice(0, 2).join(' | ')}]` : ''}`); }
+  await ctx.close();
+}
+const open = async (page, hash = '#/wall') => { await page.goto(URL_ + hash); await page.waitForFunction(() => !document.querySelector('.tally')?.textContent.includes('so far') && document.querySelector('.tally')?.textContent, null, { timeout: 30000 }); };
+const tally = async (page) => Number((await page.locator('.tally').textContent()).replace(/\D/g, ''));
+const assert = (x, msg) => { if (!x) throw new Error(msg); };
+const desktop = { viewport: { width: 1360, height: 860 } }, phone = { viewport: { width: 375, height: 760 }, hasTouch: true, isMobile: true };
+
+await Promise.all([
+  run('wall loads every photo and windows the DOM', desktop, async (p) => {
+    await open(p);
+    assert(await tally(p) === man.photos, `tally ${await tally(p)} != manifest photos ${man.photos}`);
+    await p.waitForSelector('.wall .tile.in');
+    assert(await p.locator('.tile').count() < 300, 'too many tiles in the DOM');
+    await p.evaluate(() => scrollTo(0, document.body.scrollHeight));
+    await p.waitForTimeout(400);
+    const last = await p.locator('.wall .tile').count();
+    assert(last > 3, 'no tiles at the end of the wall');
+  }),
+  run('photo view: open, step, save, close, deep link', desktop, async (p) => {
+    await open(p);
+    await p.locator('.tile').nth(2).click();
+    await p.waitForSelector('#piece[open] .info h2');
+    const a = p.url();
+    await p.keyboard.press('ArrowRight');
+    await p.waitForFunction((u) => location.href !== u, a);
+    await p.locator('.save').click();
+    const kept = p.url();
+    await p.keyboard.press('Escape');
+    await p.waitForSelector('#piece:not([open])', { state: 'attached' });
+    assert(!p.url().includes('p='), 'closing should drop the photo from the link');
+    assert((await p.locator('#book-count').textContent()) === '1', 'blackbook count');
+    await p.goto('about:blank'); await p.goto(kept);
+    await p.waitForSelector('#piece[open] .info h2');
+  }),
+  run('back button closes the photo and undoes filters', desktop, async (p) => {
+    await open(p);
+    const all = await tally(p);
+    await p.getByRole('button', { name: 'Where' }).click();
+    await p.locator('.menu .opts button').first().click();
+    await p.waitForSelector('.profile.hood');
+    const some = await tally(p);
+    assert(some > 0 && some < all, 'neighborhood filter narrows the wall');
+    await p.locator('.tile').first().click(); await p.waitForSelector('#piece[open]');
+    await p.goBack(); await p.waitForSelector('#piece:not([open])', { state: 'attached' });
+    assert(await tally(p) === some, 'filter survives closing a photo');
+    await p.goBack(); await p.waitForFunction((n) => document.querySelector('.tally').textContent.replace(/\D/g, '') === String(n), all);
+  }),
+  run('search finds an address and lists its history', desktop, async (p) => {
+    await open(p);
+    await p.keyboard.press('/');
+    await p.keyboard.type('spruce st');
+    await p.waitForSelector('#search-results [role=option]');
+    const addr = p.locator('#search-results .group', { hasText: 'Addresses' }).locator('xpath=following-sibling::div[1]');
+    await addr.click();
+    await p.waitForSelector('.profile.wallp .life :is(.dot, .col)');
+  }),
+  run('search: every result can be clicked, Enter finds a place by name', desktop, async (p) => {
+    await open(p);
+    await p.keyboard.press('/'); await p.keyboard.type('s');
+    await p.locator('#search-results [role=option]').first().click({ timeout: 3000 }); // a real click: nothing may lie on top
+    await p.waitForFunction(() => /[?&](hood|writer)=/.test(location.hash), null, { timeout: 3000 });
+    assert(!p.url().includes('from='), 'the click must not reach the timeline');
+    await p.keyboard.press('/'); await p.keyboard.type('fishtown'); await p.keyboard.press('Enter');
+    await p.waitForSelector('.profile.hood');
+    assert(p.url().endsWith('?hood=Fishtown'), `Enter went to ${p.url()}`);
+  }),
+  run('a filter picked with Enter closes its menu, and starts at the top', desktop, async (p) => {
+    await open(p);
+    await p.evaluate(() => scrollTo(0, 30000)); await p.waitForSelector('.fold', { state: 'attached' });
+    await p.evaluate(() => scrollTo(0, 29000)); // scrolling up brings the filters back
+    await p.getByRole('button', { name: 'Where' }).click();
+    await p.locator('.menu input').fill('fish'); await p.keyboard.press('Enter');
+    await p.waitForSelector('.profile.hood');
+    assert(await p.locator('.menu').count() === 0, 'the menu reopened');
+    assert(await p.evaluate(() => scrollY) === 0, 'new results should start at the top');
+    assert(await p.evaluate(() => document.activeElement.dataset.label) === 'Where', 'focus stays on the chip');
+    await p.goBack(); await p.waitForFunction(() => scrollY > 20000, null, { timeout: 3000 });
+  }),
+  run('photo view: messages show inside it, closing leaves no trace in Back', desktop, async (p) => {
+    await open(p, '#/trends'); await p.locator('#nav [data-view=wall]').click();
+    await p.locator('.wall .tile').nth(1).click(); await p.waitForSelector('#piece[open]');
+    await p.keyboard.press('s'); await p.waitForSelector('#piece #toast.on');
+    await p.locator('.next').click(); assert(await p.evaluate(() => document.activeElement.classList.contains('next')), 'focus stays on Next');
+    await p.keyboard.press('Control+s'); assert(await p.locator('#book-count').textContent() === '1', 'Ctrl+S is not Save');
+    await p.keyboard.press('Escape'); await p.waitForSelector('#piece:not([open])', { state: 'attached' });
+    await p.goBack(); await p.waitForSelector('.charts');
+    assert(await p.locator('#piece[open]').count() === 0, 'Back reopened the photo');
+  }),
+  run('blackbook holds only what was saved', desktop, async (p) => {
+    await open(p);
+    for (const i of [1, 3]) { await p.locator('.wall .tile').nth(i).click(); await p.waitForSelector('#piece[open]'); await p.keyboard.press('s'); await p.keyboard.press('Escape'); await p.waitForSelector('#piece:not([open])', { state: 'attached' }); }
+    await p.locator('#nav [data-view=blackbook]').click();
+    await p.waitForFunction(() => document.querySelector('.tally').textContent === '2 photos');
+    await p.locator('.wall .tile').first().click(); await p.waitForSelector('#piece[open]');
+    const a = p.url(); await p.keyboard.press('ArrowRight'); await p.waitForFunction((u) => location.href !== u, a);
+    const b = p.url(); await p.keyboard.press('ArrowRight'); await p.waitForTimeout(150);
+    assert(p.url() === b, 'Next left the blackbook');
+    await p.keyboard.press('s'); await p.keyboard.press('Escape');
+    await p.waitForFunction(() => document.querySelector('.tally').textContent === '1 photo');
+  }),
+  run('one year fails to load: the rest still works, without a freeze', desktop, async (p) => {
+    await p.route('**/requests/2018.json*', (r) => r.fulfill({ status: 503 }));
+    await p.addInitScript(() => { window.longest = 0; new PerformanceObserver((l) => l.getEntries().forEach((e) => { window.longest = Math.max(window.longest, e.duration); })).observe({ type: 'longtask' }); });
+    await open(p);
+    assert(await tally(p) > man.photos * 0.8 && await tally(p) < man.photos, 'the other years should be there');
+    assert(await p.evaluate(() => window.longest) < 5000, 'the page froze');
+    assert((await p.locator('#toast').textContent()).includes('did not load'), 'say so');
+  }),
+  run('a photo opened before loading ends is brought up to date', desktop, async (p) => {
+    let slow = true;
+    const old = new Set(man.years.slice(0, -2).map((y) => String(y.y)));
+    await p.route('**/site-data/requests/*', async (r) => { while (slow && old.has(/(\d{4})\.json/.exec(r.request().url())[1])) await new Promise((ok) => setTimeout(ok, 50)); await r.continue(); });
+    await p.goto(`${URL_}#/wall`); await p.waitForSelector('.wall .tile');
+    // Find a wall that was also reported in the older years.
+    const id = await p.evaluate(async () => { const { db, rowsAtAddress } = await import('./assets/app/store.js'); for (let r = db.N - 1; r > 0; r--) if (db.mo[r] >= 0 && db.first[r] === -1 && rowsAtAddress(db.a[r]).length > 5) return db.id[r]; });
+    await p.evaluate((x) => { location.hash = `#/wall?p=${x}`; }, id);
+    await p.waitForSelector('#piece[open] .lifeline');
+    const count = () => p.locator('.lifeline small').first().textContent();
+    const before = await count(); slow = false;
+    await p.waitForFunction((x) => document.querySelector('.lifeline small').textContent !== x, before, { timeout: 15000 });
+    assert(parseInt(await count(), 10) > parseInt(before, 10), 'older reports should join');
+    assert(!(await p.locator('.fate').textContent()).includes('same day'), 'under 24 hours is not the same day');
+  }),
+  run('trends: choosing dates never invents a rise', desktop, async (p) => {
+    const read = async (hash) => { await open(p, hash); await p.waitForSelector('.updown'); return p.locator('.updown').textContent(); };
+    const all = await read('#/trends'); await p.goto('about:blank');
+    assert(await read('#/trends?from=2025-01') === all, 'the comparison changed with the dates');
+    if (man.data_through > '2026-12') {
+      assert(/almost no photos from Feb 2026 to Nov 2026/.test(await p.locator('.page-head').textContent()), 'say that the city stopped publishing photos');
+      assert(!/2026/.test((await p.locator('.card', { hasText: 'Heating up' }).textContent()).replace('Jan 2026', '')), 'compare full years, not the hole in the feed');
+    }
+  }),
+  run('broken links: bad months, unknown styles, script in a field', desktop, async (p) => {
+    await open(p, '#/wall?from=2013-05&to=2020-13&theme=nope&q=%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E');
+    assert(!/undefined|NaN/.test(await p.locator('#filters').textContent()), 'nonsense in the filters');
+    await p.goto('about:blank'); await open(p, '#/wall?from=2020-05&to=2019-05');
+    assert(await tally(p) > 0, 'reversed dates should be read the right way round');
+    await p.keyboard.press('Tab'); await p.keyboard.press('Enter'); // the skip link
+    assert(p.url().includes('from=2020-05') && await p.evaluate(() => document.activeElement.id) === 'view', 'the skip link lost the page');
+  }),
+  run('no WebGL: the map says why', desktop, async (p) => {
+    await p.addInitScript(() => { const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (t, ...a) { return /webgl/.test(t) ? null : g.call(this, t, ...a); }; });
+    await open(p, '#/map'); await p.getByText('WebGL 2').waitFor();
+  }),
+  run('system dark mode: readable on red', { ...desktop, colorScheme: 'dark' }, async (p) => {
+    await open(p, '#/map');
+    assert(await p.locator('.play-btn').evaluate((el) => getComputedStyle(el).color) === 'rgb(19, 20, 21)', 'white on the lighter red is too faint');
+  }),
+  run('drips: drag to choose dates', desktop, async (p) => {
+    await open(p);
+    const all = await tally(p), b = await p.locator('#timeline').boundingBox();
+    await p.mouse.move(b.x + b.width * 0.4, b.y + 30); await p.mouse.down(); await p.mouse.move(b.x + b.width * 0.6, b.y + 30, { steps: 5 }); await p.mouse.up();
+    await p.waitForFunction(() => /from=\d{4}-\d{2}&to=\d{4}-\d{2}/.test(location.hash));
+    const some = await tally(p);
+    assert(some > 0 && some < all, 'date brush narrows the wall');
+  }),
+  run('map: dots, neighborhoods, photos up close, replay', desktop, async (p) => {
+    await open(p, '#/map');
+    await p.waitForFunction(() => window.__phitiMap?.getLayer('dots'));
+    await p.getByRole('button', { name: 'Neighborhoods' }).click();
+    await p.waitForSelector('.legend li:nth-child(3)');
+    await p.getByRole('button', { name: 'Photos', exact: true }).click();
+    await p.evaluate(() => { window.__phitiMap.jumpTo({ center: [-75.158, 39.9415], zoom: 17 }); });
+    await p.waitForSelector('.pin .tile');
+    await p.locator('.play-btn').click();
+    await p.waitForSelector('.map-clock b');
+    await p.locator('.play-btn').click();
+  }),
+  run('trends draws its charts', desktop, async (p) => { await open(p, '#/trends'); await p.waitForSelector('.chart .line'); assert(await p.locator('.card').count() >= 6, 'expected at least six cards'); }),
+  run('unknown names in a link show an empty wall, not the wrong photos', desktop, async (p) => { await open(p, '#/wall?hood=Nowhere'); assert(await tally(p) === 0, 'should match nothing'); await p.getByRole('button', { name: 'Clear filters' }).click(); await p.waitForSelector('.intro'); }),
+  hasWriters && run('writers.json missing: photos still load', desktop, async (p) => { await p.route('**/writers.json*', (r) => r.fulfill({ status: 404 })); await open(p); assert(await tally(p) === man.photos, 'all photos'); }),
+  hasWriters && run('writers: ranking, profile, filtered ranking', desktop, async (p) => {
+    await open(p, '#/writers');
+    await p.locator('.podium a.sticker').first().click();
+    await p.waitForSelector('.profile.writer .meters');
+    assert(await tally(p) > 0, 'a ranked writer has photos');
+    await p.goBack(); await p.waitForSelector('.podium');
+    const hoods = await p.locator('.podium p, .board td.c4').evaluateAll((els) => els.map((e) => +(e.textContent.match(/(\d+) neighborhood/) || [0, e.textContent])[1] || 0));
+    const list = JSON.parse(await fs.readFile(path.join(DATA, 'writers.json'), 'utf8')).writers;
+    if (list.some((w) => w.hoods.length === 8 && w.n > 200)) assert(Math.max(...hoods) > 8, 'neighborhoods are counted, not capped at the list of eight');
+  }),
+  man.themes?.length > 0 && man.coverage?.scanned > 0 && run('styles and junk filter use the vision payload', desktop, async (p) => {
+    await open(p);
+    const all = await tally(p);
+    await p.getByLabel('Hide junk').check();
+    await p.waitForFunction((n) => document.querySelector('.tally').textContent.replace(/\D/g, '') !== String(n), all, { timeout: 5000 });
+    assert(await tally(p) < all, 'hiding junk removes photos');
+    await p.getByRole('button', { name: 'Style and subject' }).click();
+    await p.locator('.menu .opts button').first().click();
+    await p.waitForFunction(() => location.hash.includes('theme='));
+    assert(await tally(p) > 0, 'a style with a count has photos');
+  }),
+  run('phone: wall, photo, map, trends', phone, async (p) => {
+    await open(p); await p.waitForSelector('.wall .tile');
+    await p.locator('.wall .tile').first().click(); await p.waitForSelector('#piece[open] .info'); await p.locator('.shut').click();
+    await p.locator('#nav [data-view=trends]').click(); await p.waitForSelector('.chart');
+    await p.locator('#nav [data-view=map]').click(); await p.waitForFunction(() => window.__phitiMap?.getLayer('dots'));
+  }),
+].filter(Boolean));
+await browser.close();
+server.close();
+console.log(failed ? `${failed} failed` : 'all passed');
+process.exit(failed ? 1 : 0);

@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the migration tests read graffiti.csv from history
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pipeline/requirements.txt
+      - run: pip install -r pipeline/requirements.txt "pytest>=8,<10"
+      - run: python -m pytest tests --ignore=tests/vision -q
+      - name: Committed data passes the quality checks
+        run: python -m pipeline validate --allow-stale
+      # The manifest is left out: its freshness check may change its mind with the calendar.
+      - name: Committed site-data matches a rebuild
+        run: |
+          python -m pipeline build
+          git diff --stat --exit-code -- site-data ':!site-data/manifest.json'
+
+  vision:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pipeline/vision/requirements.txt
+      - run: pip install -r pipeline/vision/requirements.txt "pytest>=8,<10" "onnx>=1.17,<2"
+      - run: python -m pytest tests/vision -q
+
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pipeline/requirements.txt
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - run: pip install -r pipeline/requirements.txt
+      - run: npm install --no-audit --no-fund
+        working-directory: tests/site
+      - run: npx playwright install --with-deps chromium
+        working-directory: tests/site
+      - name: Site with the committed data
+        run: node tests/site/smoke.mjs
+      - name: Site with writers, themes and similar photos (made-up data)
+        run: |
+          python -m pipeline.dev_fixtures "$RUNNER_TEMP/fixture"
+          node tests/site/smoke.mjs "$RUNNER_TEMP/fixture"

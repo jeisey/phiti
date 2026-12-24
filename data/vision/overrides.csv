@@ -1,0 +1,261 @@
+action,name,target,note
+merge,HELROCH,HELROCK,the last letter is a K on all three walls
+merge,GULAR,IRREGULAR,written as ir / regular over two lines
+merge,DARK,DARKWING,written as DARK / WING over two lines
+merge,RAWGO,RAWG,the box after the name read as an O
+rename,PANGO,RANGO,the first letter is an R
+merge,EORACK,THIRTYRACK,written 30RACK: the same name in digits
+rename,SHUDDER,SHUDDER TO THINK,always these three words
+merge,PRAIS,PRAISEDOBLER,the end of the word is cut off or worn
+drop,MILK,92102f4716024d769f848d0448ebc0b1,a milk and bread sign
+drop,WAYLON,0c0582a1296d4a4f9f9e3d5b70de64e6,a Waylon Jennings poster
+drop,REW,446914cf0596dfac30de19ed39b2d718,a neon sign
+merge,BING,BONG,BING and BONG stacked in the same paint on the same walls
+rename,BONG,BING BONG,one writer
+rename,MORGUE,MORGUE,checked by eye: a real writer
+rename,GUDON,GUDON,checked by eye: a real writer
+merge,DOBLE,PRAISEDOBLER,the last letter is lost
+merge,GLEAK,GLEAKS,same hand with and without the S
+merge,OBABE,OBABER,same hand with and without the R
+merge,NYON,NYLON,the L runs into the N
+merge,EBM,CBM,the C has square corners
+merge,HEGROCK,HELROCK,the L is read as a G
+merge,ULAR,IRREGULAR,written as ir / reg / ular over several lines
+merge,EGULAR,IRREGULAR,written as ir / reg / ular over several lines
+merge,NOCHILL,NOVAX,NOVAX / NOCHILL in the same paint
+rename,QUET,QUEJ,the last letter is a J
+rename,FUNKO,FUNKO,checked by eye: a real writer
+rename,BLUD,BLUD,checked by eye: a real writer
+rename,ROAE,ROAE,checked by eye: a real writer
+rename,BOAN,BOAN,checked by eye: a real writer
+merge,ATACTS,TACT,TACT with a crown
+merge,ATACT,TACT,TACT with a crown
+merge,NALON,NYLON,the L runs into the Y
+merge,NKON,NYLON,the L runs into the N
+merge,NHON,NYLON,the L runs into the N
+merge,THIRTY,THIRTYRACK,the second word was not read
+merge,BORACK,THIRTYRACK,written 30RACK
+merge,VEST,DIEVEST,written DIE / VEST over two lines
+merge,SKD,SKID,the I is thin
+merge,SHID,SKID,the K is read as an H
+merge,HRAP,KRAP,the K is read as an H
+merge,BORO,BARO,the A is round
+merge,CAMERE,COMERA,the same cursive tag
+rename,COMERA,CAMERA,a tag in cursive and not the word on signs
+rename,ABBENT,ABSENT,the S is read as a B
+rename,MATREX,MATRIX,the I is read as an E
+rename,NARLAN,NARLAN,checked by eye: a real writer
+rename,TREATS,TREATS,checked by eye: a real writer
+rename,KRAP,KRAP,checked by eye: a real writer
+rename,WISH,WISH,checked by eye: a real writer
+rename,SEETO,SEETO,checked by eye: a real writer
+rename,DAS,DAS,checked by eye: a real writer
+rename,ORAB,ORAB,checked by eye: a real writer
+rename,IMC,IMC,checked by eye: a real writer
+rename,DMB,DMB,checked by eye: a real writer
+rename,CHOP,CHOP,checked by eye: a real writer
+rename,TSU,TSU,checked by eye: a real writer
+rename,TMAN,TMAN,checked by eye: a real writer
+drop,DIEVEST,ddbcf94cd985cbec8de7ee2b69575f3b,WEST on a road sign
+drop,MOKA,ed658bbe6b48fcb75ec28b3482b3bdb8,moratorium on a poster
+drop,CHOP,https://d290exp2w7b7sm.cloudfront.net/images/2026/12/20/762d67d7-1bfe-4642-82b1-55266a6f23e9.jpg,a shop sign
+rename,FARTH,EARTH,the E is read as an F
+merge,VAX,NOVAX,NO / VAX in the same red paint
+drop,MAAR,f88d8f63cc537c0f3014c82834feb4b6,misread
+rename,MAAR,HIERO MAAR,stickers of a face in a cowboy hat
+merge,HIERO,MAAR,the first half of HIERO MAAR
+rename,FEMALE,FEMALE JOEY PESCI,written over three lines
+rename,GAYCHADS,GAY CHAOS,the O has a slash through it
+merge,CHAPS,GAYCHADS,GAY & CHAOS over two lines
+merge,GAYCHA0S,GAYCHADS,the O has a slash through it
+merge,BETMONEY,BET,next to a BET tag with the same arrow
+merge,SAUS,SAWS,the W is read as a U
+merge,SHBO,ESHBO,the first letter wraps around the post
+merge,TACTS,TACT,TACT with a crown
+rename,ERDA,SERDA,the S is not read
+rename,FAME,FAME,checked by eye: a real writer
+rename,MENZ,MENZ,checked by eye: a real writer
+rename,TRADE,TRADE,checked by eye: a real writer
+rename,EVAK,EVAK,checked by eye: a real writer
+rename,ERNI,ERNI,checked by eye: a real writer
+rename,MSH,MSH,checked by eye: a real writer
+rename,PASTO,PASTO,checked by eye: a real writer
+rename,TOBER,TOBER,checked by eye: a real writer
+rename,SOSA,SOSA,checked by eye: a real writer
+merge,BIERO,MAAR,the first half of HIERO MAAR
+merge,PIERO,MAAR,the first half of HIERO MAAR
+merge,CHAOS,GAY CHAOS,GAY & CHAOS over two lines
+merge,CAUNA,SAUNA,the S is open and reads as a C
+merge,OATHE,LOATHE,the L stands apart
+merge,DMAS,NOMAS,the N and O run together
+merge,NMAS,NOMAS,the N and O run together
+rename,SKINOSTK,SKINO STK,SKINO with an arrow to STK
+merge,STK,SKINO STK,SKINO over STK in the same paint
+merge,BETIMONEY,BET,BET MONEY with the same arrow
+rename,DEPELHE,DEPECHE,the C is read as an L
+rename,UCKFU,UCKFU,checked by eye: a real writer
+merge,UFEM,UCKFU,written UF-3M: UCKFU 3M cut short
+drop,BREAD,292fa1c84450e1d4154742c531d72e7b,a deli sign
+drop,BREAD,92102f4716024d769f848d0448ebc0b1,a milk and bread sign
+drop,BREAD,d315cc3cc1a5123469f8701e2d16e0c1,a shop sign
+drop,BREAD,1904afdf5c3a2b5dafc7f53d93dc5368,a price list
+drop,GARS,f7b82ac2c69aba2c4b47a4c0c5cd5d3a,a parking sign
+drop,RONE,7def8a7db24737856707635001dcbfdd,ROAE on the wall
+drop,RONE,4877163980c1f6cf39bf6becbdedc9be,ROME on the wall
+drop,RONE,b010d8599655a8d0a6a6092062b90737,part of a sentence
+drop,RONE,26545e0cc4afd38fd452f1b6cdbead9d,ROAE on the wall
+rename,NOS,NOS,checked by eye: a real writer
+rename,EXPERT,EXPERT,checked by eye: a real writer
+rename,REW,REW,checked by eye: a real writer
+rename,CAPS,CAPS,checked by eye: a real writer
+rename,SHUE,SHUE,checked by eye: a real writer
+rename,TOMB,TOMB,checked by eye: a real writer
+rename,NLF,NLF,checked by eye: a real writer
+rename,BREAD,BREAD,checked by eye: a real writer
+rename,CASUAL,CASUAL,checked by eye: a real writer
+rename,BROCK,BROCK,checked by eye: a real writer
+rename,ERROR,ERROR,checked by eye: a real writer
+merge,CHADS,GAY CHAOS,the O has a slash through it
+drop,GAY CHAOS,7750da500e7904929eefe11682f58f15,another name
+drop,AONE,3c3550ed963037a7c2596f15740f4f8f,KLONE on the wall
+drop,AONE,640443904108e5b18ad2d7816e1d8d34,KLONE on the wall
+drop,AONE,6c3b392209ea90158765d96fe9a7f808,KLONE on the wall
+drop,AONE,34a40f2cf8906f5975c4c8bb1a8d426b,another name
+drop,AONE,d57bfda79a6bb3b5e5ab2f5a68e303ba,not clear enough
+drop,AONE,a1d0c166746ff604e18396c1aa51d1cc,not clear enough
+drop,KLONE,49b2133b11ae41059d83e5b44d635b89,a bus zone sign
+drop,SKINO STK,5c1d9b16b79dc48c65fc7c850ee0b6f2,the crew without the name
+drop,SKINO STK,86903f8e62f561660e0287ccdfee5a69,the crew without the name
+drop,NOMAS,a5967437fe5079088334fa63c32d3299,not this name
+merge,COFER,GOFER,the G has square corners
+merge,EOFER,GOFER,the G has square corners
+merge,GAUNA,SAUNA,the S is read as a G
+merge,GHOS,GHOST,the T runs into the S
+merge,NEWSE,NEWSES,the last letter is worn
+merge,PETCOY,PETCO,PETCO YR
+merge,TUPH,TUPHER,same hand with and without the end
+rename,LOWLYL,LOWLVL,the V is read as a Y
+rename,SEW40,SEW.40,written with a dot
+reject,RAVOJT,,a stencil of the word REVOLT
+drop,ANGRY,27b6214910bb0a79b273a8bdc16533a0,a stencil of an angry face
+drop,ANGRY,3841aca8a82c70de51464957aeb7130e,a printed sticker
+drop,ANGRY,77e228738d26071186ed0d380d43eda8,a printed sticker
+drop,ANGRY,ac09383a008491c0118e36414239de50,a printed poster
+drop,ANGRY,b8d5d3dd74f46383bff79270e34ffcbe,a printed sticker
+drop,APEC,59e14631357a757f0985dc6d863a2241,a bus shelter ad
+rename,RAKS,RAKS,checked by eye: a real writer
+rename,WIGR,WIGR,checked by eye: a real writer
+rename,VRAP,VRAP,checked by eye: a real writer
+rename,ANGRY,ANGRY,checked by eye: a real writer
+drop,TUPHER,7235d52dd2dd66ab0e412c844ba05705,part of a sentence
+drop,RADE,0b6ded45e151a96776f36d304ef59ad2,TRADE on the wall
+drop,RADE,fd62d020656c154722e80d55de9d77d1,TRADE on the wall
+drop,RADE,e7bfa59bf786a21d996b78a970099ee2,TRADE on the wall
+drop,RADE,74dc7196a4750d5773d71e4cc00a1b10,TRADE on the wall
+drop,RADE,15756d9cf72145be00e634aa6eba425c,TRADE on the wall
+drop,RADE,65ccbed68fc74133c4c3b00a06a323c7,TRADE on the wall
+drop,RADE,cab2ba57d9f9b898e72f26823700137f,TRADE on the wall
+drop,RADE,9f193d24b5ce9f93db50062184f1297b,another word
+drop,RADE,aa2cbb26d99afd0b4dabea0f81091313,another word
+drop,RADE,a075bc06c07a16249521202bfa84dbb9,another word
+drop,RADE,d07d324e96a6af022a2a131f37e66d47,another word
+drop,RADE,9902e635a07582dfb1eec93ad0ad1721,another word
+drop,ZAMAR,782776fab050613e420fc355d81acde7,ZAMA on the wall
+drop,EWSE,4b8fd59075a89905d862bc89dcfc4f00,another name
+drop,FACE,e4a33bf039702d42839e390537df045a,another word
+drop,FACE,e9e9077dc8aca40b5cd09ebb566ffcaf,another word
+drop,FACE,328751ea5213f56897f20af3eecc1613,another word
+drop,FACE,f88b9a4fad5d1effaa4ab01bfacb2435,FREE GAZA
+drop,GARS,a8a5340daaed87f31e09205330809749,another name
+drop,BRICK,415f251fc46ae6a331262ddfb30dd609,BRICK YARD
+drop,YOMI,8a6bfb46f84795b88e8c2171016239b2,a printed sign
+drop,YOMI,247bc522405e73ec99c42470a5493162,a printed sign
+drop,AWAKE,6db2a9e7aa9e49cde9b2d0732a83b869,a printed poster
+drop,IBELIEVE HERZOG,f5b2f25f9afce93f075511d91e145c44,I BELIEVE and something else
+drop,IBELIEVE HERZOG,08560f6cb8a7e327d34454419fec07c3,I BELIEVE and something else
+rename,IBELIEVE HERZOG,I BELIEVE IN WERNER HERZOG,the same sentence each time
+merge,EWSE,NEWSES,the first letter is not read
+merge,PESCI,FEMALE JOEY PESCI,written over three lines
+rename,OQMOB,09 MOB,the 9 is read as a Q
+merge,NOMES,NOMAS,the A is read as an E
+merge,SKING,SKINO STK,SKINO over STK
+rename,SORAX,BORAX,the B is open at the back
+rename,PIRAT,PIRATE,the last letter is not read
+merge,PIRATI,PIRAT,the last letter is read as an I
+rename,EYOR,EYOR,checked by eye: a real writer
+rename,MONGO,MONGO,checked by eye: a real writer
+rename,MINGO,MINGO,checked by eye: a real writer
+rename,POISE,POISE,checked by eye: a real writer
+rename,KRA,KRA,checked by eye: a real writer
+rename,HOP,HOP,checked by eye: a real writer
+rename,HCP,HCP,checked by eye: a real writer
+rename,THEME,THEME,checked by eye: a real writer
+rename,SOPE,SOPE,checked by eye: a real writer
+drop,SKINO STK,0716ed7ad96e402b6f3d670b1c2191ff,STK by another writer
+drop,SKINO STK,a715746ec0e7c258bc6adb562b1aa8a3,STK by another writer
+drop,SKINO STK,9951cf2f2cf2b3b04044d7d0f9b23819,STK by another writer
+drop,SKINO STK,5817bbfe7667246d5d4cb017fd0e574f,another word
+drop,SKINO STK,53ad1aad7b5c77c0963442ba87e69785,another word
+drop,KRA,1a08e51265990b2dbebfcb274fffbbdc,KRAP on the wall
+drop,HOP,901c321491ec9701a3b85338a571fe3f,HCP on the wall
+drop,HOP,36ec7b3cced18e03e657f129ad6e3993,HCP on the wall
+drop,HOP,6d32e18975c924e72cba427851feb04a,HCP on the wall
+drop,POKE,ac87635e2aad134c3c7b9c9e576e5520,another name
+drop,POKE,c76ccb3b3ed979151abc6fca8901c811,another name
+drop,POKE,16f51463f6448af3eef4a4c77aee8b73,another name
+drop,POKE,50744135ec489939fdf7f9f35cfa3fea,another name
+rename,POKE,POKE,checked by eye: a real writer
+rename,OPE,OPE,checked by eye: a real writer
+rename,SPAN,SPAN,checked by eye: a real writer
+rename,PACO,PACO,checked by eye: a real writer
+rename,STD,STD,checked by eye: a real writer
+rename,RALE,RALE,checked by eye: a real writer
+rename,NEMA,NEMA,checked by eye: a real writer
+rename,PANE,PANE,checked by eye: a real writer
+merge,CHA,GAY CHAOS,the end of CHAOS is not read
+drop,OPE,7e9cbe2dc5fe97b956ec2b984c840d18,OPEN on a hydrant or sign
+drop,OPE,0d5db13d8b3a652b241c49f1911b85ff,OPEN on a hydrant or sign
+drop,OPE,d5010cf9ce8b9be30c494a8f9af65253,OPEN on a hydrant or sign
+drop,OPE,c27feca138376ac23766c856f2b80159,OPEN on a hydrant or sign
+drop,SPAN,015ba72d1f12ad987dc2cfadfeeaee78,another word
+drop,SPAN,3a0b71af8abfbe76b935624fedfe8559,another word
+drop,STD,446914cf0596dfac30de19ed39b2d718,a neon sign
+drop,POKE,ffbe574401201ae9ddfdd5dd3a3b5f32,another word
+drop,SKINO STK,218f78831badec3e385872f6acf8ea9f,another word
+drop,HOP,f3df66aaecba0aa78accbe0948c1c7be,another word
+drop,PRAISE DOBLER,1ac27f5e596d60b18e41b046d400d654,PRAISE GOD
+drop,PRAISE DOBLER,b91bee6320be57cbd683d85192d5c954,PRAISE GOD
+drop,PRAISE DOBLER,8cb9289b2a1fed94c912b237eb465efc,part of a sentence
+drop,PRAISE DOBLER,997bf6ba442c0932d4a96c42143385cc,another word
+drop,DAS,9a9ab4f117ad7c9022a8678398f1cb31,another word
+drop,DAS,fea6d9fe750c680b582e2baedc90266d,another word
+drop,DAS,92593b224eadb52922a888c933703e16,another word
+drop,DAS,9271d24daeba9853b3040b0847228fe1,another word
+drop,NOS,s:558736b12477f-369.jpg,lettering cast in metal
+drop,DIEVEST,7a6bb1cafa0ad10f507e361f2b50ee23,a restaurant sign
+drop,EXPERT,1e1927362b787eaf49485279f9c2f178,a shop sign
+drop,BARO,80b4e58647119a3e2659a959362a9bb6,another name
+drop,APEC,8bddee47798b689b569b0adea43065b8,not readable
+drop,BARO,e72f1ab9bbcd33c95db36b1700b26b42,another name
+drop,BING BONG,e28824b76676f966bd3f04e41d4f11c3,another word
+drop,BOAN,832c009a49a2f5b4c54931f54fe2b3a1,BORN on a sign
+drop,ERROR,052327925ab9dae81137701c33da9886,EYOR on the wall
+drop,HBS,86d72d175d9ae8cc27d27b46cc459f98,another word
+drop,HHO,868732a40d3af3bf2301017e2edef218,not readable
+drop,HIERO MAAR,ffe72b200851175b6aa81cbaa10b7737,names in a message
+drop,NAVY,95dd2b0bf14621a774d17efd21042566,another name
+drop,NYLON,56f7ae46b3843a03b476dc88908ff8cf,not readable
+drop,RANGO,b134cc869c58a744704ebb6a80c05d5d,an app logo on a parking sign
+drop,RONE,07636c6d1fabf92e3cc7c3dae8e1646b,another name
+drop,RONE,34a40f2cf8906f5975c4c8bb1a8d426b,another name
+drop,RONE,3b0771070173ea00b0a5ff8ddf293f15,another name
+drop,RONE,640443904108e5b18ad2d7816e1d8d34,KLONE on the wall
+drop,RONE,6c3b392209ea90158765d96fe9a7f808,KLONE on the wall
+drop,RONE,8f122ca0dcd86701763257f87fd2d477,another name
+drop,RONE,92e72d015da659988f209b1933217f96,another name
+drop,RONE,e6724531eef52824af0c29631578c51a,another name
+drop,RONE,u:https://d290exp2w7b7sm.cloudfront.net/images/2026/12/10/7e900760-bd37-4413-94c1-6f63512a65ef.jpg,another name
+drop,SKID,fcfb78bcf5fb30d94dd01ea2229ec1ad,another word
+drop,TACT,6212a9b08a085522ba8247c6c5b5d790,part of a sentence
+drop,ZARA,5039ef59ffd3a88c747c2db00d04ccb9,another name
+drop,RONE,3c3550ed963037a7c2596f15740f4f8f,KLONE on the wall

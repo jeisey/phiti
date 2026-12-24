@@ -1,0 +1,82 @@
+name: Update data
+
+on:
+  schedule:
+    - cron: "23 9 * * *" # daily: recent requests, plus every request still open
+    - cron: "41 7 * * 0" # Sundays: the city's whole history
+  workflow_dispatch:
+    inputs:
+      full:
+        description: Re-read the whole history
+        type: boolean
+        default: false
+      clock:
+        description: "Timestamps found not to be in UTC: convert (auto), stop (utc), or never check (trust)"
+        type: choice
+        options: [auto, utc, trust]
+        default: auto
+      accept_losses:
+        description: Go ahead even if many closed requests would reopen
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      BRANCH: ${{ github.event.repository.default_branch }}
+      FULL: ${{ inputs.full || github.event.schedule == '41 7 * * 0' }}
+      CLOCK: ${{ inputs.clock || 'auto' }}
+      ACCEPT_LOSSES: ${{ inputs.accept_losses || 'false' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pipeline/requirements.txt
+
+      - run: pip install -r pipeline/requirements.txt
+
+      - name: Ingest
+        run: |
+          flags=(--clock "$CLOCK")
+          if [ "$FULL" = true ]; then flags+=(--full); fi
+          if [ "$ACCEPT_LOSSES" = true ]; then flags+=(--accept-losses); fi
+          python -m pipeline ingest "${flags[@]}"
+
+      # Old data is reported here but fails the run only at the very end, so that whatever did
+      # arrive is still published.
+      - name: Validate
+        run: python -m pipeline validate --allow-stale
+
+      - name: Build
+        run: python -m pipeline build
+
+      - name: Commit
+        id: commit
+        run: .github/scripts/commit_data.sh "Update data" data/requests data/ingest_state.json
+
+      - name: Check freshness
+        run: python -m pipeline validate --only-freshness
+
+      # GitHub switches schedules off after 60 days without a commit, which is how the old job died
+      # unnoticed. A failing run therefore leaves a dated trace every 20 days. It still counts as failed.
+      - name: Keep the schedule alive
+        if: failure() && steps.commit.outcome == 'skipped'
+        run: |
+          git reset -q --hard
+          git clean -fdq data site-data
+          python -m pipeline heartbeat
+          .github/scripts/commit_data.sh "Update data: still failing, see Actions" data/ingest_state.json

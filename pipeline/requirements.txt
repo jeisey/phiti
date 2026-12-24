@@ -1,0 +1,4 @@
+# Core data pipeline (pipeline/vision has its own heavier requirements).
+pandas>=2.2,<4
+requests>=2.31,<3
+shapely>=2.1,<3

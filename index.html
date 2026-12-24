@@ -1,94 +1,68 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>Phiti Graffiti Explorer</title>
-  <link rel="stylesheet" href="styles.css"/>
-  <link rel="icon" href="phiti_logo.png"/>
-  <!-- Leaflet CSS -->
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
-  <!-- Leaflet MarkerCluster CSS -->
-  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.4.1/dist/MarkerCluster.css"/>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.4.1/dist/MarkerCluster.Default.css"/>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>phiti: Philadelphia graffiti explorer</title>
+  <meta name="description" content="Explore every photo Philadelphians sent to 311 asking the city to remove graffiti: by street, neighborhood and date.">
+  <meta property="og:title" content="phiti: Philadelphia graffiti explorer">
+  <meta property="og:description" content="A decade of graffiti the city painted over, searchable by street, neighborhood and date.">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#121314" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="assets/phiti_logo.png">
+  <link rel="preload" href="assets/fonts/six-caps.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/public-sans.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="site-data/manifest.json" as="fetch" crossorigin>
+  <link rel="modulepreload" href="assets/app/main.js">
+  <link rel="modulepreload" href="assets/app/store.js">
+  <link rel="stylesheet" href="assets/phiti.css">
+  <script>
+    // Apply a saved theme before first paint so the page never flashes.
+    try { const t = localStorage.getItem('phiti-theme'); if (t) document.documentElement.dataset.theme = t; } catch {}
+  </script>
 </head>
 <body>
-  <header>
-    <img id="logo" src="phiti_logo.png" alt="Phiti Logo"/>
-    <h1>Phiti Graffiti Explorer</h1>
-    <p class="subtitle">Roam the Philly streets, discover graffiti, and dive into the city's tags</p>
+  <a class="skip" href="#view">Skip to the wall</a>
+
+  <header id="top">
+    <div class="bar">
+      <a class="logo" href="#/wall" aria-label="phiti home"><img src="assets/phiti_logo.png" alt="phiti" width="280" height="120"></a>
+      <nav id="nav" aria-label="Views">
+        <a href="#/wall" data-view="wall">Wall</a>
+        <a href="#/map" data-view="map">Map</a>
+        <a href="#/writers" data-view="writers">Writers</a>
+        <a href="#/trends" data-view="trends">Trends</a>
+        <a href="#/blackbook" data-view="blackbook">Blackbook <span id="book-count" class="count" hidden></span></a>
+      </nav>
+      <div class="search" role="search">
+        <input id="search" type="search" placeholder="Search a street or neighborhood" aria-label="Search" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="search-results" aria-autocomplete="list">
+        <kbd aria-hidden="true">/</kbd>
+        <div id="search-results" role="listbox" aria-label="Search results" hidden></div>
+      </div>
+      <button id="shuffle" class="btn" type="button" title="Open a random photo (R)">Shuffle</button>
+      <button id="theme" class="btn icon" type="button" aria-label="Switch between light and dark"></button>
+    </div>
+    <div id="timeline" aria-label="Reports per month. Drag to choose dates."></div>
+    <div id="filters" aria-label="Filters"></div>
   </header>
 
-  <section id="filters">
-    <div class="filter-group">
-      <label for="area">Area</label>
-      <select id="area" class="filter"></select>
-    </div>
-    <div class="filter-group">
-      <label for="status">Status</label>
-      <select id="status" class="filter"></select>
-    </div>
-    <div class="filter-group">
-      <label for="zipcode">Zipcode</label>
-      <select id="zipcode" class="filter"></select>
-    </div>
-    <div class="filter-group">
-      <label for="date">Year</label>
-      <select id="date" class="filter"></select>
-    </div>
-    <div class="filter-group" id="search-group">
-      <label for="search">Search</label>
-      <input id="search" class="filter" type="text" placeholder="Address, notes..." autocomplete="off"/>
-    </div>
-    <button id="randomBtn" title="Show a random tag">🎲 Random</button>
-    <button id="clearBtn" title="Clear all filters">✕ Clear</button>
-    <div class="view-toggle">
-      <button id="galleryViewBtn" class="view-btn active" title="Gallery View">🖼️ Gallery</button>
-      <button id="mapViewBtn" class="view-btn" title="Map View">🗺️ Map</button>
-    </div>
-  </section>
-
-  <div id="results-info">
-    <span id="results-count"></span>
-  </div>
-
-  <main>
-    <section id="gallery"></section>
-    <section id="map-container" class="hidden">
-      <div id="map"></div>
-      <div id="map-controls">
-        <button id="clusterModeBtn" class="map-mode-btn active" title="Cluster View">📍 Clusters</button>
-        <button id="heatModeBtn" class="map-mode-btn" title="Heatmap View">🔥 Heatmap</button>
-      </div>
-      <div id="map-legend">
-        <div class="legend-title">Graffiti Density</div>
-        <div class="legend-gradient"></div>
-        <div class="legend-labels">
-          <span>Low</span>
-          <span>High</span>
-        </div>
-      </div>
-    </section>
-    <div id="loader" class="hidden"><span class="spinner"></span> Loading Graffiti...</div>
+  <main id="view" tabindex="-1">
+    <p class="boot" id="boot" role="status">Loading the wall…</p>
   </main>
 
-  <footer>
-    <p>Dataset via Philly 311 &bull; <a href="https://github.com/jeisey/phiti" target="_blank">View on GitHub</a></p>
+  <footer id="foot">
+    <p><span id="foot-data"></span> <button id="theme-link" class="link" type="button">Switch theme</button></p>
+    <p>
+      Photos and records from <a href="https://www.opendataphilly.org/datasets/311-service-and-information-requests/">Philly311</a>.
+      Neighborhood boundaries by Abaca Labs, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
+      Made by Jesse &amp; Daniel. <a href="https://github.com/jeisey/phiti">Source on GitHub</a>.
+    </p>
   </footer>
 
-  <!-- Lightbox modal for full-size images -->
-  <div id="lightbox" class="hidden" role="dialog" aria-modal="true" aria-label="Enlarged graffiti image">
-    <div class="lightbox-bg"></div>
-    <img id="lightbox-img" src="" alt="Full graffiti"/>
-    <button id="lightbox-close" title="Close">&times;</button>
-  </div>
-
-  <!-- Leaflet JS -->
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <!-- Leaflet MarkerCluster JS -->
-  <script src="https://unpkg.com/leaflet.markercluster@1.4.1/dist/leaflet.markercluster.js"></script>
-  <!-- Leaflet Heat JS -->
-  <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
-  <script src="script.js" defer></script>
+  <dialog id="piece" aria-label="Photo details"></dialog>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <p id="live" class="sr" role="status"></p>
+  <noscript><p class="boot">phiti needs JavaScript to show the photos.</p></noscript>
+  <script type="module" src="assets/app/main.js"></script>
 </body>
 </html>
