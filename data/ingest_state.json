@@ -1,6 +1,6 @@
 {
- "source": "full ingest",
- "data_as_of": "2026-12-23T19:40:41Z",
- "rows": 102542,
- "last_checked": "2026-12-23T19:40:41Z"
+ "source": "incremental ingest",
+ "data_as_of": "2026-12-25T09:28:27Z",
+ "rows": 102597,
+ "last_checked": "2026-12-25T09:28:27Z"
 }
