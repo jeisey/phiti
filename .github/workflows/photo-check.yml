@@ -1,4 +1,4 @@
-# Temporary: the real scanner on photos already scanned, compared with what was read then. Reads only. Removed before merging.
+# Temporary: does the way the scanner asks matter, or only the machine? Reads only. Removed before merging.
 name: Photo host check
 on:
   push:
@@ -12,30 +12,38 @@ jobs:
     timeout-minutes: 5
     strategy:
       fail-fast: false
-      matrix: { n: [1, 2, 3, 4, 5, 6] }
+      matrix: { n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] }
     env: { N: "${{ matrix.n }}" }
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
       - uses: actions/setup-python@v7
         with: { python-version: "3.12", cache: pip, cache-dependency-path: pipeline/vision/requirements.txt }
-      - run: pip install -q -r pipeline/vision/requirements.txt
+      - run: pip install -q "aiohttp>=3.9,<4"
       - run: |
           python3 - <<'P'
-          import json, os, random
-          rows = [r for r in map(json.loads, open("data/vision/scan/2026.jsonl")) if r["st"] == "ok" and "d290exp2w7b7sm" in r["k"] and r.get("reads")]
-          random.seed(int(os.environ["N"]))
-          open("keys.txt", "w").write("\n".join(r["k"] for r in random.sample(rows, 40)))
-          P
-          python -m pipeline.vision.scan --keys-file keys.txt --rescan all --no-clip --concurrency 4 --out .scan 2>&1 | tee log.txt
-          python3 - <<'P'
-          import json, os
-          old = {r["k"]: r for r in map(json.loads, open("data/vision/scan/2026.jsonl"))}
-          new = [json.loads(l) for l in open(".scan/shard-001-of-001.jsonl")]
-          words = lambda r: sorted(x["t"] for x in r.get("reads", []) if x["c"] >= 0.6)
-          ok = [r for r in new if r["st"] == "ok"]
-          log = open("log.txt").read()
-          print("RESULT " + json.dumps({"n": int(os.environ["N"]), "ok": len(ok), "relayed": "came through" in log and log.split(" photos came through")[0].split()[-1],
-              "same size": sum((r["w"], r["h"]) == (old[r["k"]]["w"], old[r["k"]]["h"]) for r in ok), "same words": sum(words(r) == words(old[r["k"]]) for r in ok),
-              "different": [(words(old[r["k"]]), words(r)) for r in ok if words(r) != words(old[r["k"]])][:4], "keys": sorted(new[0]) if new else None}))
+          import asyncio, json, os, random, ssl, sys, time, urllib.request, urllib.error, aiohttp
+          sys.path.insert(0, ".")
+          from pipeline.vision.store import media_url
+          UA = "graffiti-photo-scanner/1.0"
+          rows = [r for r in map(json.loads, open("data/vision/scan/2026.jsonl")) if r["st"] == "ok" and "d290exp2w7b7sm" in r["k"]]
+          random.seed(int(os.environ["N"]) + 500)
+          us = [media_url(r["k"]) for r in random.sample(rows, 12)]
+          def simple(u):
+              try: return urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": UA}), timeout=20).status
+              except urllib.error.HTTPError as e: return e.code
+          async def scanner(us, at_once):
+              conn = aiohttp.TCPConnector(limit=at_once, ssl=ssl.create_default_context())
+              async with aiohttp.ClientSession(headers={"User-Agent": UA}, connector=conn, trust_env=True) as s:
+                  async def one(u):
+                      async with s.get(u, allow_redirects=False) as r: return r.status
+                  if at_once > 1: return await asyncio.gather(*map(one, us))
+                  return [await one(u) for u in us]
+          ip = urllib.request.urlopen("https://checkip.amazonaws.com", timeout=10).read().decode().strip()
+          out = {"n": int(os.environ["N"]), "network": ".".join(ip.split(".")[:2]) + ".*"}
+          out["simple"] = [simple(u) for u in us[:2]]; time.sleep(1)
+          out["scanner, one by one"] = asyncio.run(scanner(us[2:4], 1)); time.sleep(1)
+          out["scanner, 4 at once"] = asyncio.run(scanner(us[4:8], 4)); time.sleep(1)
+          out["simple again"] = [simple(u) for u in us[8:10]]
+          print("RESULT " + json.dumps(out))
           P
