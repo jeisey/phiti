@@ -10,6 +10,10 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix: { n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] }
+    env: { N: "${{ matrix.n }}" }
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
@@ -32,24 +36,25 @@ jobs:
               except Exception as e:
                   return type(e).__name__, {}, b"", time.time() - t
           rows = [r for r in map(json.loads, open("data/vision/scan/2026.jsonl")) if r["st"] == "ok" and "d290exp2w7b7sm" in r["k"]]
-          random.seed(11)
-          pick = random.sample(rows, 5)
-          W = lambda u, extra="": "https://wsrv.nl/?url=" + urllib.parse.quote(u, safe="") + extra
-          routes = {
-              "direct, our name": lambda u: get(u, SCAN),
-              "direct, browser header": lambda u: get(u, CHROME, Accept="image/avif,image/webp,image/*,*/*;q=0.8", **{"Accept-Language": "en-US,en;q=0.9"}),
-              "wsrv.nl": lambda u: get(W(u), SCAN),
-              "wsrv.nl q=95": lambda u: get(W(u, "&output=jpg&q=95"), SCAN),
-          }
-          for name, f in routes.items():
-              c = collections.Counter(); shown = False
-              for r in pick:
-                  s, h, b, dt = f(media_url(r["k"])); c[s] += 1
-                  if s == 200:
-                      im = Image.open(io.BytesIO(b))
-                      print("  ", r["k"][-16:], len(b), im.size, "stored", (r["w"], r["h"]), im.format, f"{dt:.1f}s")
-                  elif not shown:
-                      shown = True; print("  ", s, {k: v for k, v in h.items() if k.lower() in ("server", "content-type", "retry-after")}, b[:200])
-                  time.sleep(0.4)
-              print(f"== {name}: {dict(c)}", flush=True)
+          import os
+          random.seed(int(os.environ["N"]) * 101)
+          pick = random.sample(rows, 7)
+          W = lambda u: "https://wsrv.nl/?url=" + urllib.parse.quote(u, safe="") + "&output=jpg&q=95"
+          out = {"n": int(os.environ["N"])}
+          def tally(us, ua, **h):
+              c = collections.Counter()
+              for r in us:
+                  s, hd, b, _ = get(media_url(r["k"]), ua, **h); c[str(s)] += 1; out["pop"] = hd.get("X-Amz-Cf-Pop"); time.sleep(0.4)
+              return dict(c)
+          out["own name"] = tally(pick[:3], SCAN)
+          out["browser header"] = tally(pick[:3], CHROME, Accept="image/avif,image/webp,image/*,*/*;q=0.8", **{"Accept-Language": "en-US,en;q=0.9"})
+          tries = []
+          for r in pick[3:]:
+              for a in range(1, 5):
+                  s, h, b, _ = get(W(media_url(r["k"])), SCAN)
+                  if s == 200: break
+                  time.sleep(1.5)
+              tries.append(a if s == 200 else f"no ({b[:110].decode('utf8', 'replace')})")
+          out["wsrv.nl, tries needed"] = tries
+          print("RESULT " + json.dumps(out))
           P
