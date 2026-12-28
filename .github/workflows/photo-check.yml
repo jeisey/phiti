@@ -1,4 +1,4 @@
-# Temporary: what do the photo hosts answer to a GitHub machine? Reads only. Removed before merging.
+# Temporary: the real scan step on a GitHub machine, writing nothing back. Removed before merging.
 name: Photo host check
 on:
   push:
@@ -9,37 +9,17 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
+    env:
+      PHITI_MODEL_CACHE: ${{ github.workspace }}/.models
+      PYTHONUNBUFFERED: "1"
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: pipeline/vision/requirements.txt }
+      - run: pip install -q -r pipeline/vision/requirements.txt
+      - run: python -m pipeline.vision.scan --concurrency 4 --max-minutes 5 --out .scan
       - run: |
-          python3 - <<'P'
-          import json, random, collections, time, urllib.request, urllib.error, sys
-          sys.path.insert(0, ".")
-          from pipeline.vision.store import media_url
-          UA = "graffiti-photo-scanner/1.0"
-          def get(u, ua=UA):
-              try:
-                  r = urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": ua}), timeout=20)
-                  return r.status, dict(r.headers), r.read(200)
-              except urllib.error.HTTPError as e:
-                  return e.code, dict(e.headers), e.read(1500)
-              except Exception as e:
-                  return type(e).__name__, {}, b""
-          by = collections.defaultdict(list)
-          for y in (2018, 2024, 2026):
-              for l in open(f"data/vision/scan/{y}.jsonl"):
-                  r = json.loads(l); u = media_url(r["k"])
-                  if u and r["st"] in ("ok", "error"): by[(u.split("/")[2], r["st"])].append(u)
-          random.seed(3)
-          for (h, st), us in by.items():
-              c, shown = collections.Counter(), False
-              for u in random.sample(us, min(6, len(us))):
-                  s, hd, b = get(u); c[s] += 1; time.sleep(0.5)
-                  if s != 200 and not shown:
-                      shown = True
-                      print({k: v for k, v in hd.items() if k.lower() in ("server", "x-cache", "content-type", "via", "retry-after", "x-amz-cf-pop")})
-                      print(b.decode("utf8", "replace"))
-              print(f"== {h} (stored as {st}, {len(us)} rows): {dict(c)}")
-          P
+          python -m pipeline.vision.merge .scan
+          python3 -c "import json;[print(r['st'],r.get('er'),r['k'][:60]) for r in map(json.loads,open('.scan/shard-001-of-001.jsonl'))]"

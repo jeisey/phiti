@@ -217,6 +217,36 @@ def test_outage_stops_the_shard(tmp_path):
     assert sum(1 for _ in read_jsonl(tmp_path / "s.jsonl")) < 80
 
 
+NEW, OLD = "https://d290exp2w7b7sm.cloudfront.net/images/", "https://d17aqltn7cihbm.cloudfront.net/uploads/large_"
+
+
+def test_a_host_that_refuses_us_is_left_for_later(tmp_path):
+    """As on GitHub in December 2026: the newest 200 photos are refused, the older ones behind them are not."""
+    new, old = [f"u:{NEW}{i}.jpg" for i in range(200)], [f"{i:032x}" for i in range(20)]
+    asked, refused = [], {}
+
+    class Spy(dict):
+        def __getitem__(self, k):
+            asked.append(k)
+            return super().__getitem__(k)
+
+    data = Spy({**{k: ("refused", "http-403") for k in new}, **{k: ("ok", b"x") for k in old}})
+    prev = {k: {"k": k, "st": "error", "mv": scan.SCAN_VERSION, "er": "http-403", "tr": 1} for k in new}
+    counts = go(new + old, tmp_path / "s.jsonl", data, prev=prev, refused=refused, give_up_after=50)
+    assert counts == {"ok": 20}  # no failure, and nothing written that would use up a try
+    assert {r["k"] for r in read_jsonl(tmp_path / "s.jsonl")} == set(old)
+    assert {h: sorted(ks) for h, ks in refused.items()} == {"d290exp2w7b7sm.cloudfront.net": sorted(new)}
+    assert len([k for k in asked if k in prev]) < 20  # it stops knocking
+
+
+def test_a_single_refused_photo_counts_as_a_try(tmp_path):
+    ks = [f"{i:032x}" for i in range(12)]
+    refused = {}
+    data = {k: ("ok", b"x") for k in ks} | {ks[5]: ("refused", "http-403")}
+    counts = go(ks, tmp_path / "s.jsonl", data, refused=refused)
+    assert counts == {"ok": 11, "error": 1} and not refused
+
+
 def test_time_limit_stops_cleanly(tmp_path):
     keys = [f"{i:032x}" for i in range(50)]
     counts = go(keys, tmp_path / "s.jsonl", {k: ("ok", b"x") for k in keys}, max_minutes=1e-9)
@@ -269,7 +299,8 @@ def test_downloads(server, tmp_path, monkeypatch):
     res, seen = server("ok", "flaky", "missing", "s3-missing", "blocked", "broken", "moved", "huge", cache=tmp_path)
     assert res["ok"] == res["flaky"] == ("ok", b"JPEG")
     assert res["missing"][0] == res["s3-missing"][0] == "gone"
-    assert [res[k][0] for k in ("blocked", "broken", "moved", "huge")] == ["error"] * 4
+    assert [res[k][0] for k in ("broken", "moved", "huge")] == ["error"] * 3
+    assert res["blocked"] == ("refused", "http-403")
     assert seen["flaky"] == 3 and seen["broken"] == 4 and seen["blocked"] == seen["missing"] == 1
     res, seen2 = server("ok", cache=tmp_path)
     assert res["ok"] == ("ok", b"JPEG") and seen2["ok"] == 1  # second time from the disk cache

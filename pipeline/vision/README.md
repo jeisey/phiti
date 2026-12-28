@@ -24,6 +24,13 @@ python -m pipeline build
 
 `scan` can be stopped and restarted at any point; it continues where it left off. The full pass runs
 on GitHub: **Actions → Scan images → Run workflow**. After that it runs weekly for new photos only.
+
+**When a photo host refuses GitHub.** Since December 2026 the city's new photos are on
+`d290exp2w7b7sm.cloudfront.net`, which answers GitHub's machines with 403 "Request blocked" and other
+networks normally. The weekly run then stops asking that host, scans the rest, and ends with a warning
+that says how many photos are waiting. They keep all their tries. To scan them, run the commands above
+on any computer that can open the photos (`scan`, `merge`, `attribute`, `build`) and commit `data/vision`
+and `site-data`.
 To try things without touching the real data, point `PHITI_DATA_DIR` at a copy of `data/`; the built site
 then lands in `site-data` inside that folder.
 

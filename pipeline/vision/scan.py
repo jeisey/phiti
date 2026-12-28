@@ -26,6 +26,7 @@ import time
 from collections import Counter, defaultdict
 from collections.abc import Iterable
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import numpy as np
 
@@ -34,6 +35,7 @@ from .store import ROOT, VISION, Request, dumps, load_requests, load_scan, media
 
 UA = "graffiti-photo-scanner/1.0"
 MAX_TRIES = 5  # scheduled runs give up on a photo that keeps failing after this many scans
+MAX_REFUSALS = 5  # stop asking a photo host for the rest of the run once it has refused this many in a row
 WORK_DIR = ROOT / ".scan"
 
 # ------------------------------------------------------------------ what to scan
@@ -261,7 +263,7 @@ class Fetcher:
         self.s, self.cache, self.retries, self.backoff = session, cache, retries, backoff
 
     async def get(self, key: str) -> tuple[str, bytes | str]:
-        """('ok', bytes) | ('gone', reason) | ('error', reason)"""
+        """('ok', bytes) | ('gone', reason) | ('error', reason) | ('refused', reason)"""
         from .imaging import MAX_BYTES
 
         path = cache_path(self.cache, key) if self.cache else None
@@ -291,10 +293,10 @@ class Fetcher:
                     if r.status in (404, 410):
                         return "gone", why
                     if r.status == 403:
-                        # S3 answers 403 for a deleted object. Any other 403 is somebody refusing us:
-                        # do not record those photos as gone.
+                        # S3 answers 403 for a deleted object. Any other 403 is the host refusing this
+                        # machine (CloudFront's "Request blocked"), which says nothing about the photo.
                         body = await r.content.read(2048)
-                        return ("gone" if b"AccessDenied" in body or b"NoSuchKey" in body else "error"), why
+                        return ("gone" if b"AccessDenied" in body or b"NoSuchKey" in body else "refused"), why
                     if r.status != 429 and r.status < 500:
                         return "error", why
                     ra = r.headers.get("Retry-After", "")
@@ -320,8 +322,13 @@ class TooManyFailures(RuntimeError):
 
 async def run(keys: list[str], out: Path, workers: list[Worker], *, prev: dict[str, dict], batch: int = 4, concurrency: int = 8,
               cache: Path | None = None, max_minutes: float = 0, stop: asyncio.Event | None = None, fetcher=None,
-              give_up_after: int = 100, log=lambda s: print(s, file=sys.stderr, flush=True)) -> Counter:  # fmt: skip
-    """Fetch and analyse `keys`, appending rows to `out`. Returns counts by status."""
+              give_up_after: int = 100, refused: dict[str, list[str]] | None = None,
+              log=lambda s: print(s, file=sys.stderr, flush=True)) -> Counter:  # fmt: skip
+    """Fetch and analyse `keys`, appending rows to `out`. Returns counts by status.
+
+    `refused` is filled with host -> photos it would not give this machine. They get no row, so they stay
+    pending and keep all their tries: another machine, or a later week, may well be let in.
+    """
     import aiohttp
 
     stop = stop or asyncio.Event()
@@ -332,6 +339,10 @@ async def run(keys: list[str], out: Path, workers: list[Worker], *, prev: dict[s
     t0 = time.monotonic()
     streak = 0
     failed = False
+    refused = {} if refused is None else refused
+    in_a_row: Counter = Counter()  # refusals per host since it last gave us a photo
+    closed: set[str] = set()  # hosts not asked again in this run
+    served: set[str] = set()
     loop = asyncio.get_running_loop()
     out.parent.mkdir(parents=True, exist_ok=True)
     _repair_tail(out)
@@ -357,9 +368,20 @@ async def run(keys: list[str], out: Path, workers: list[Worker], *, prev: dict[s
         for key in todo:
             if should_stop():
                 return
+            host = urlsplit(media_url(key) or "").netloc
+            if host in closed:
+                refused[host].append(key)
+                continue
             st, body = await f.get(key)
+            if st == "refused":
+                refused.setdefault(host, []).append(key)
+                in_a_row[host] += 1
+                if in_a_row[host] >= MAX_REFUSALS:
+                    closed.add(host)
+                continue
             if st == "ok":
-                streak = 0
+                streak = in_a_row[host] = 0
+                served.add(host)
                 await queue.put((key, body))
                 continue
             streak = streak + 1 if st == "error" else 0
@@ -407,6 +429,9 @@ async def run(keys: list[str], out: Path, workers: list[Worker], *, prev: dict[s
             conn = aiohttp.TCPConnector(limit=concurrency, ssl=ssl.create_default_context())
             async with aiohttp.ClientSession(headers={"User-Agent": UA}, timeout=timeout, connector=conn, trust_env=True) as s:
                 await go(Fetcher(s, cache))
+        # A host that let us in and refused only a few photos has something against those photos.
+        for host in [h for h in refused if h in served and h not in closed]:
+            emit([{"k": k, "st": "error", "mv": SCAN_VERSION, "er": "http-403"} for k in refused.pop(host)])
     finally:
         fh.close()
         for w in workers:
@@ -498,16 +523,20 @@ def main(argv: list[str] | None = None) -> int:
         for s in (signal.SIGINT, signal.SIGTERM):
             asyncio.get_running_loop().add_signal_handler(s, stop.set)
         return await run(mine, path, workers, prev={**done, **here}, batch=a.batch, concurrency=a.concurrency, cache=a.cache_dir,
-                         max_minutes=a.max_minutes, stop=stop)  # fmt: skip
+                         max_minutes=a.max_minutes, stop=stop, refused=refused)  # fmt: skip
 
     t0 = time.monotonic()
+    refused: dict[str, list[str]] = {}
     try:
         counts = asyncio.run(go()) if mine else Counter()
     except TooManyFailures as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
+    for host, ks in refused.items():
+        print(f"{'::warning title=Photos not scanned::' if os.environ.get('GITHUB_ACTIONS') else 'warning: '}{len(ks)} photos are still waiting: "
+              f"{host} refuses this machine. Scan them from another one, see pipeline/vision/README.md.", flush=True)  # fmt: skip
     total = sum(counts.values())
-    summary(f"Shard {i}/{n}", {"scanned": total, **counts, "left": len(mine) - total, "seconds": round(time.monotonic() - t0)})
+    summary(f"Shard {i}/{n}", {"scanned": total, **counts, "refused": sum(map(len, refused.values())), "left": len(mine) - total, "seconds": round(time.monotonic() - t0)})
     return 0
 
 
