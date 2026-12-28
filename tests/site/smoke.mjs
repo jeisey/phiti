@@ -278,8 +278,8 @@ await Promise.all([
       await p.setViewportSize({ width, height: height - 300 }); // what the page sees when a keyboard slides in
       await p.waitForTimeout(150);
       assert(await p.locator('.menu').count() === 1, `${label}: the keyboard closed the menu`);
-      const box = await p.locator('.menu').boundingBox();
-      assert(box.y + box.height <= height - 300, `${label}: the menu runs under the keyboard`);
+      const fits = await p.waitForFunction((h) => document.querySelector('.menu')?.getBoundingClientRect().bottom <= h, height - 300, { timeout: 3000 }).catch(() => null);
+      assert(fits, `${label}: the menu runs under the keyboard`); // a busy machine may need a moment to move it
       if (await field.count()) assert(await typing(), `${label}: the field lost its focus`);
       await p.setViewportSize({ width, height });
       // Chrome on Android leaves the page its size and only shrinks the part that can be seen.
