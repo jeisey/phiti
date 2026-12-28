@@ -1,14 +1,14 @@
 name: Scan images
 
 # Reads the names off new graffiti photos and updates the writers.
-#   weekly            photos that have never been scanned, plus earlier download failures
-#                     (a photo host that refuses GitHub gets a warning, not a failure: see pipeline/vision/README.md)
+#   Mon, Wed, Fri     photos that have never been scanned, plus earlier download failures
+#                     (often some must wait: the photo host refuses many GitHub machines, see pipeline/vision/README.md)
 #   by hand           anything, including the first full pass over every photo
 #   overrides.csv     re-credits photos after a human correction; no scanning
 #   data/lore/        rebuilds the site with the new stories; no scanning
 on:
   schedule:
-    - cron: "52 11 * * 1"
+    - cron: "52 11 * * 1,3,5"
   workflow_dispatch:
     inputs:
       shards:

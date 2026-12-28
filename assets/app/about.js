@@ -4,7 +4,7 @@
 const STEPS = [
   ['Someone reports it', 'Neighbors send 311 a photo and ask for a cleanup.'],
   ['We collect it', 'Every morning, we copy new reports from the city.'],
-  ['Software reads it', 'Every Monday, software looks for painted names in new photos.'],
+  ['Software reads it', 'Three times a week, software reads names in new photos.'],
   ['Names add up', 'A name counts once it appears in several places.'],
   ['Writers get ranked', 'The score: how often, how widely, how long, how recently.'],
   ['Some get lore', 'If a story was published, we tell it with sources.'],

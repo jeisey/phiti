@@ -23,14 +23,19 @@ python -m pipeline build
 ```
 
 `scan` can be stopped and restarted at any point; it continues where it left off. The full pass runs
-on GitHub: **Actions → Scan images → Run workflow**. After that it runs weekly for new photos only.
+on GitHub: **Actions → Scan images → Run workflow**. After that it runs every Monday, Wednesday and Friday for new photos only.
 
 **When a photo host refuses GitHub.** Since December 2026 the city's new photos are on
-`d290exp2w7b7sm.cloudfront.net`, which answers GitHub's machines with 403 "Request blocked" and other
-networks normally. The weekly run then stops asking that host, scans the rest, and ends with a warning
-that says how many photos are waiting. They keep all their tries. To scan them, run the commands above
-on any computer that can open the photos (`scan`, `merge`, `attribute`, `build`) and commit `data/vision`
-and `site-data`.
+`d290exp2w7b7sm.cloudfront.net`. It answers some machines with 403 "Request blocked", going by their network
+address alone: of 10 GitHub machines whose address was looked up, the 2 on Amazon's network got every photo and the
+8 on other networks got none. A browser's User-Agent made no difference on any machine, so the scanner keeps its own.
+That fits Amazon's ready-made firewall rule against hosting companies, which leaves out Amazon itself.
+
+So the scan runs three times a week and expects to be refused. It stops asking the host after 5 refusals in a row,
+tries each photo once through the public image cache [wsrv.nl](https://wsrv.nl) (30 to 50% get through), and leaves
+the rest for the next run with all their tries. wsrv.nl saves the picture again, which changes a word here and there:
+on 120 photos re-saved the same way, 13 of 205 words were lost and 12 gained, and no writer's name changed. To clear a
+backlog by hand, run the commands above on a computer that can open the photos and commit `data/vision` and `site-data`.
 To try things without touching the real data, point `PHITI_DATA_DIR` at a copy of `data/`; the built site
 then lands in `site-data` inside that folder.
 
@@ -195,8 +200,8 @@ themes. 20 GitHub runners have not been tried; at the same speed they would need
 of it a little over an hour. Jobs stop cleanly after 325 minutes and the next run continues. Merging,
 crediting and building the full city take about 2 minutes together.
 
-In git: 28 MB of scan text, 10 MB of vectors and 0.2 MB of writers for the whole city. Weekly
-runs rewrite the current year's files.
+In git: 28 MB of scan text, 10 MB of vectors and 0.2 MB of writers for the whole city. Scheduled
+runs rewrite the current year's files, and only when there was something new to read.
 
 ## Privacy
 

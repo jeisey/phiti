@@ -34,9 +34,9 @@ from . import SCAN_VERSION
 from .store import ROOT, VISION, Request, dumps, load_requests, load_scan, media_url, photo_index, read_jsonl
 
 UA = "graffiti-photo-scanner/1.0"
-MAX_TRIES = 15  # scheduled runs give up on a photo that keeps failing after this many scans, one a day
+MAX_TRIES = 15  # scheduled runs give up on a photo that keeps failing after this many scans (five weeks)
 MAX_REFUSALS = 5  # stop asking a photo host for the rest of the run once it has refused this many in a row
-RELAY = "https://wsrv.nl/?output=jpg&q=95&url="  # public image cache, asked when a host refuses this machine
+RELAY = "https://wsrv.nl/?output=jpg&q=100&url="  # public image cache, asked when a host refuses this machine
 WORK_DIR = ROOT / ".scan"
 
 # ------------------------------------------------------------------ what to scan
@@ -295,7 +295,7 @@ class Fetcher:
                         return "gone", why
                     if r.status == 403:
                         # S3 answers 403 for a deleted object. Any other 403 is the host refusing this
-                        # machine (CloudFront's "Request blocked"), which says nothing about the photo.
+                        # machine's address (CloudFront's "Request blocked"): nothing to do with the photo.
                         body = await r.content.read(2048)
                         return ("gone" if b"AccessDenied" in body or b"NoSuchKey" in body else "refused"), why
                     if r.status != 429 and r.status < 500:
@@ -345,7 +345,7 @@ async def run(keys: list[str], out: Path, workers: list[Worker], *, prev: dict[s
     """Fetch and analyse `keys`, appending rows to `out`. Returns counts by status.
 
     `refused` is filled with host -> photos it would not give this machine, nor wsrv.nl. They get no row, so
-    they stay pending and keep all their tries: tomorrow's machine may well be let in.
+    they stay pending and keep all their tries: the next run's machine may well be let in.
     """
     import aiohttp
 
