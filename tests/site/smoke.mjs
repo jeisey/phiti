@@ -3,6 +3,7 @@
 //   node tests/site/smoke.mjs [path/to/site-data] [part of a test's name]
 import { createRequire } from 'node:module';
 import http from 'node:http';
+import os from 'node:os';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,8 +26,17 @@ const hasWriters = (man.coverage?.attributed || 0) > 0;
 
 const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 let failed = 0;
+// One page per core. All of them at once starves each of drawing time, and a click waits for two drawn frames.
+let free = Math.max(1, os.availableParallelism());
+const waiting = [];
+const turn = () => (free > 0 ? (free--, null) : new Promise((go) => waiting.push(go)));
+const done = () => { const next = waiting.shift(); if (next) next(); else free++; };
 async function run(name, opts, fn) {
   if (process.argv[3] && !name.includes(process.argv[3])) return;
+  await turn();
+  try { await attempt(name, opts, fn); } finally { done(); }
+}
+async function attempt(name, opts, fn) {
   const ctx = await browser.newContext(opts), page = await ctx.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|ERR_/.test(m.text())) errors.push(m.text()); });
