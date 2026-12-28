@@ -1,0 +1,45 @@
+# Temporary: what do the photo hosts answer to a GitHub machine? Reads only. Removed before merging.
+name: Photo host check
+on:
+  push:
+    branches: [claude/upbeat-turing-geymw2]
+    paths: [.github/workflows/photo-check.yml]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - run: |
+          python3 - <<'P'
+          import json, random, collections, time, urllib.request, urllib.error, sys
+          sys.path.insert(0, ".")
+          from pipeline.vision.store import media_url
+          UA = "graffiti-photo-scanner/1.0"
+          def get(u, ua=UA):
+              try:
+                  r = urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": ua}), timeout=20)
+                  return r.status, dict(r.headers), r.read(200)
+              except urllib.error.HTTPError as e:
+                  return e.code, dict(e.headers), e.read(1500)
+              except Exception as e:
+                  return type(e).__name__, {}, b""
+          by = collections.defaultdict(list)
+          for y in (2018, 2024, 2026):
+              for l in open(f"data/vision/scan/{y}.jsonl"):
+                  r = json.loads(l); u = media_url(r["k"])
+                  if u and r["st"] in ("ok", "error"): by[(u.split("/")[2], r["st"])].append(u)
+          random.seed(3)
+          for (h, st), us in by.items():
+              c, shown = collections.Counter(), False
+              for u in random.sample(us, min(6, len(us))):
+                  s, hd, b = get(u); c[s] += 1; time.sleep(0.5)
+                  if s != 200 and not shown:
+                      shown = True
+                      print({k: v for k, v in hd.items() if k.lower() in ("server", "x-cache", "content-type", "via", "retry-after", "x-amz-cf-pop")})
+                      print(b.decode("utf8", "replace"))
+              print(f"== {h} (stored as {st}, {len(us)} rows): {dict(c)}")
+          P
