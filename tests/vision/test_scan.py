@@ -170,6 +170,10 @@ class FakeFetcher:
         await asyncio.sleep(0)
         return self.data[key]
 
+    async def relay(self, key):
+        await asyncio.sleep(0)
+        return self.data.get(("relay", key), ("refused", "relay-404"))
+
 
 def go(keys, out, data, workers=2, prev=None, **kw):
     ws = [scan.Worker(echo_factory, (), per_photo_timeout=1.5) for _ in range(workers)]
@@ -239,6 +243,15 @@ def test_a_host_that_refuses_us_is_left_for_later(tmp_path):
     assert len([k for k in asked if k in prev]) < 20  # it stops knocking
 
 
+def test_refused_photos_go_through_the_relay(tmp_path):
+    ks = [f"u:{NEW}{i}.jpg" for i in range(40)]
+    refused = {}
+    data = {k: ("refused", "http-403") for k in ks} | {("relay", k): ("ok", b"x") for k in ks[::2]}
+    counts = go(ks, tmp_path / "s.jsonl", data, refused=refused)
+    assert counts == {"ok": 20} and {r["k"] for r in read_jsonl(tmp_path / "s.jsonl")} == set(ks[::2])
+    assert sorted(refused["d290exp2w7b7sm.cloudfront.net"]) == sorted(ks[1::2])
+
+
 def test_a_single_refused_photo_counts_as_a_try(tmp_path):
     ks = [f"{i:032x}" for i in range(12)]
     refused = {}
@@ -265,6 +278,9 @@ def server(monkeypatch):
 
     async def handle(req):
         k = req.path.strip("/")
+        if k == "relay":  # like wsrv.nl: fetches the address it is given, and answers 404 for any trouble
+            k = req.query["url"].rsplit("/", 1)[1]
+            return web.Response(body={"ok": b"JPEG", "huge": b"x" * 200_000}[k]) if k in ("ok", "huge") else web.Response(status=404, text="{}")
         seen[k] = seen.get(k, 0) + 1
         if k == "ok":
             return web.Response(body=b"JPEG")
@@ -288,6 +304,8 @@ def server(monkeypatch):
         async with aiohttp.ClientSession() as s:
             f = scan.Fetcher(s, cache, backoff=0.001)
             res = {k: await f.get(k) for k in keys}
+            monkeypatch.setattr(scan, "RELAY", f"http://127.0.0.1:{port}/relay?url=")
+            res |= {("relay", k): await f.relay(k) for k in keys}
         await runner.cleanup()
         return res, dict(seen)
 
@@ -301,6 +319,8 @@ def test_downloads(server, tmp_path, monkeypatch):
     assert res["missing"][0] == res["s3-missing"][0] == "gone"
     assert [res[k][0] for k in ("broken", "moved", "huge")] == ["error"] * 3
     assert res["blocked"] == ("refused", "http-403")
+    assert res["relay", "ok"] == ("ok", b"JPEG")
+    assert {res["relay", k][0] for k in ("missing", "blocked", "broken", "huge")} == {"refused"}  # never "gone"
     assert seen["flaky"] == 3 and seen["broken"] == 4 and seen["blocked"] == seen["missing"] == 1
     res, seen2 = server("ok", cache=tmp_path)
     assert res["ok"] == ("ok", b"JPEG") and seen2["ok"] == 1  # second time from the disk cache

@@ -1,4 +1,4 @@
-# Temporary: which routes to the city's new photos work from a GitHub machine? Reads only. Removed before merging.
+# Temporary: the real scanner on photos already scanned, compared with what was read then. Reads only. Removed before merging.
 name: Photo host check
 on:
   push:
@@ -12,49 +12,30 @@ jobs:
     timeout-minutes: 5
     strategy:
       fail-fast: false
-      matrix: { n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] }
+      matrix: { n: [1, 2, 3, 4, 5, 6] }
     env: { N: "${{ matrix.n }}" }
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
-      - run: pip install -q pillow
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: pipeline/vision/requirements.txt }
+      - run: pip install -q -r pipeline/vision/requirements.txt
       - run: |
           python3 - <<'P'
-          import json, random, collections, time, urllib.request, urllib.error, urllib.parse, sys, io
-          from PIL import Image
-          sys.path.insert(0, ".")
-          from pipeline.vision.store import media_url
-          SCAN = "graffiti-photo-scanner/1.0"
-          CHROME = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
-          def get(u, ua, **h):
-              t = time.time()
-              try:
-                  r = urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": ua, **h}), timeout=40)
-                  return r.status, dict(r.headers), r.read(), time.time() - t
-              except urllib.error.HTTPError as e:
-                  return e.code, dict(e.headers), e.read(400), time.time() - t
-              except Exception as e:
-                  return type(e).__name__, {}, b"", time.time() - t
-          rows = [r for r in map(json.loads, open("data/vision/scan/2026.jsonl")) if r["st"] == "ok" and "d290exp2w7b7sm" in r["k"]]
-          import os
-          random.seed(int(os.environ["N"]) * 101)
-          pick = random.sample(rows, 7)
-          W = lambda u: "https://wsrv.nl/?url=" + urllib.parse.quote(u, safe="") + "&output=jpg&q=95"
-          out = {"n": int(os.environ["N"])}
-          def tally(us, ua, **h):
-              c = collections.Counter()
-              for r in us:
-                  s, hd, b, _ = get(media_url(r["k"]), ua, **h); c[str(s)] += 1; out["pop"] = hd.get("X-Amz-Cf-Pop"); time.sleep(0.4)
-              return dict(c)
-          out["own name"] = tally(pick[:3], SCAN)
-          out["browser header"] = tally(pick[:3], CHROME, Accept="image/avif,image/webp,image/*,*/*;q=0.8", **{"Accept-Language": "en-US,en;q=0.9"})
-          tries = []
-          for r in pick[3:]:
-              for a in range(1, 5):
-                  s, h, b, _ = get(W(media_url(r["k"])), SCAN)
-                  if s == 200: break
-                  time.sleep(1.5)
-              tries.append(a if s == 200 else f"no ({b[:110].decode('utf8', 'replace')})")
-          out["wsrv.nl, tries needed"] = tries
-          print("RESULT " + json.dumps(out))
+          import json, os, random
+          rows = [r for r in map(json.loads, open("data/vision/scan/2026.jsonl")) if r["st"] == "ok" and "d290exp2w7b7sm" in r["k"] and r.get("reads")]
+          random.seed(int(os.environ["N"]))
+          open("keys.txt", "w").write("\n".join(r["k"] for r in random.sample(rows, 40)))
+          P
+          python -m pipeline.vision.scan --keys-file keys.txt --rescan all --no-clip --concurrency 4 --out .scan 2>&1 | tee log.txt
+          python3 - <<'P'
+          import json, os
+          old = {r["k"]: r for r in map(json.loads, open("data/vision/scan/2026.jsonl"))}
+          new = [json.loads(l) for l in open(".scan/shard-001-of-001.jsonl")]
+          words = lambda r: sorted(x["t"] for x in r.get("reads", []) if x["c"] >= 0.6)
+          ok = [r for r in new if r["st"] == "ok"]
+          log = open("log.txt").read()
+          print("RESULT " + json.dumps({"n": int(os.environ["N"]), "ok": len(ok), "relayed": "came through" in log and log.split(" photos came through")[0].split()[-1],
+              "same size": sum((r["w"], r["h"]) == (old[r["k"]]["w"], old[r["k"]]["h"]) for r in ok), "same words": sum(words(r) == words(old[r["k"]]) for r in ok),
+              "different": [(words(old[r["k"]]), words(r)) for r in ok if words(r) != words(old[r["k"]])][:4], "keys": sorted(new[0]) if new else None}))
           P
