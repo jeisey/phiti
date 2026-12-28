@@ -32,7 +32,7 @@ address alone: of 10 GitHub machines whose address was looked up, the 2 on Amazo
 That fits Amazon's ready-made firewall rule against hosting companies, which leaves out Amazon itself.
 
 So the scan runs three times a week and expects to be refused. It stops asking the host after 5 refusals in a row,
-tries each photo once through the public image cache [wsrv.nl](https://wsrv.nl) (30 to 50% get through), and leaves
+tries each photo once through the public image cache [wsrv.nl](https://wsrv.nl) (about half get through), and leaves
 the rest for the next run with all their tries. wsrv.nl saves the picture again, which changes a word here and there:
 on 120 photos re-saved the same way, 13 of 205 words were lost and 12 gained, and no writer's name changed. To clear a
 backlog by hand, run the commands above on a computer that can open the photos and commit `data/vision` and `site-data`.
