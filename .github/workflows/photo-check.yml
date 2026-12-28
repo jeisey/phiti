@@ -1,0 +1,55 @@
+# Temporary: which routes to the city's new photos work from a GitHub machine? Reads only. Removed before merging.
+name: Photo host check
+on:
+  push:
+    branches: [claude/upbeat-turing-geymw2]
+    paths: [.github/workflows/photo-check.yml]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - run: pip install -q pillow
+      - run: |
+          python3 - <<'P'
+          import json, random, collections, time, urllib.request, urllib.error, urllib.parse, sys, io
+          from PIL import Image
+          sys.path.insert(0, ".")
+          from pipeline.vision.store import media_url
+          SCAN = "graffiti-photo-scanner/1.0"
+          CHROME = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+          def get(u, ua, **h):
+              t = time.time()
+              try:
+                  r = urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": ua, **h}), timeout=40)
+                  return r.status, dict(r.headers), r.read(), time.time() - t
+              except urllib.error.HTTPError as e:
+                  return e.code, dict(e.headers), e.read(400), time.time() - t
+              except Exception as e:
+                  return type(e).__name__, {}, b"", time.time() - t
+          rows = [r for r in map(json.loads, open("data/vision/scan/2026.jsonl")) if r["st"] == "ok" and "d290exp2w7b7sm" in r["k"]]
+          random.seed(11)
+          pick = random.sample(rows, 5)
+          W = lambda u, extra="": "https://wsrv.nl/?url=" + urllib.parse.quote(u, safe="") + extra
+          routes = {
+              "direct, our name": lambda u: get(u, SCAN),
+              "direct, browser header": lambda u: get(u, CHROME, Accept="image/avif,image/webp,image/*,*/*;q=0.8", **{"Accept-Language": "en-US,en;q=0.9"}),
+              "wsrv.nl": lambda u: get(W(u), SCAN),
+              "wsrv.nl q=95": lambda u: get(W(u, "&output=jpg&q=95"), SCAN),
+          }
+          for name, f in routes.items():
+              c = collections.Counter(); shown = False
+              for r in pick:
+                  s, h, b, dt = f(media_url(r["k"])); c[s] += 1
+                  if s == 200:
+                      im = Image.open(io.BytesIO(b))
+                      print("  ", r["k"][-16:], len(b), im.size, "stored", (r["w"], r["h"]), im.format, f"{dt:.1f}s")
+                  elif not shown:
+                      shown = True; print("  ", s, {k: v for k, v in h.items() if k.lower() in ("server", "content-type", "retry-after")}, b[:200])
+                  time.sleep(0.4)
+              print(f"== {name}: {dict(c)}", flush=True)
+          P
