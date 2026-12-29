@@ -67,6 +67,27 @@ await Promise.all([
     const last = await p.locator('.wall .tile').count();
     assert(last > 3, 'no tiles at the end of the wall');
   }),
+  run('opening: the number is sprayed on once, then says what it counts', desktop, async (p) => {
+    const ink = () => p.evaluate(() => { const c = document.querySelector('.spray canvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) n += d[i] > 200; return n / (d.length / 4); });
+    await p.goto(`${URL_}#/wall`); await p.waitForSelector('.intro canvas');
+    assert(await p.locator('h1.told').count() === 0, 'the words come after the number');
+    const some = await ink();
+    await open(p); // older years arrive while the can is out, and the wall is laid out again
+    await p.waitForSelector('h1.told', { timeout: 15000 });
+    const all = await ink();
+    assert(all > some && all > 0.1, `paint: ${some} then ${all}`);
+    assert(await p.locator('.intro h1 .sr').textContent() === `${man.total.toLocaleString('en-US')} graffiti removal requests`, 'the same for a screen reader');
+    await p.setViewportSize({ width: 390, height: 800 }); await p.waitForSelector('.intro.flat');
+    await p.waitForFunction(() => document.querySelector('.spray canvas').clientWidth < 420); await p.waitForTimeout(200);
+    assert(Math.abs(await ink() - all) < 0.03 && await p.locator('h1.told').count() === 1, 'a new size keeps the paint');
+    const paint = () => p.evaluate(() => { const c = document.querySelector('.spray canvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for (let i = 3; i < d.length; i += 4) if (d[i] > 250) return d[i - 3]; });
+    const light = await paint();
+    await p.locator('#nav [data-view=about]').click(); await p.waitForSelector('.about'); await p.locator('#theme-link').click();
+    await p.locator('#nav [data-view=wall]').click(); await p.waitForSelector('.intro');
+    await p.waitForFunction((was) => { const c = document.querySelector('.spray canvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for (let i = 3; i < d.length; i += 4) if (d[i] > 250) return Math.abs(d[i - 3] - was) > 150; }, light, { timeout: 3000 });
+    await p.goto('about:blank'); await p.emulateMedia({ reducedMotion: 'reduce' }); await p.goto(`${URL_}#/wall`);
+    await p.waitForSelector('h1.told', { timeout: 3000 });
+  }),
   run('photo view: open, step, save, close, deep link', desktop, async (p) => {
     await open(p);
     await p.locator('.tile').nth(2).click();
@@ -109,7 +130,7 @@ await Promise.all([
     await open(p);
     await p.keyboard.press('/'); await p.keyboard.type('s');
     await p.locator('#search-results [role=option]').first().click({ timeout: 3000 }); // a real click: nothing may lie on top
-    await p.waitForFunction(() => /[?&](hood|writer)=/.test(location.hash), null, { timeout: 3000 });
+    await p.waitForFunction(() => /[?&](hood|tag)=/.test(location.hash), null, { timeout: 3000 });
     assert(!p.url().includes('from='), 'the click must not reach the timeline');
     await p.keyboard.press('/'); await p.keyboard.type('fishtown'); await p.keyboard.press('Enter');
     await p.waitForSelector('.profile.hood');
@@ -230,6 +251,70 @@ await Promise.all([
     const list = JSON.parse(await fs.readFile(path.join(DATA, 'writers.json'), 'utf8')).writers;
     if (list.some((w) => w.hoods.length === 8 && w.n > 200)) assert(Math.max(...hoods) > 8, 'neighborhoods are counted, not capped at the list of eight');
   }),
+  hasWriters && run('wording: names are observed, never pinned on a writer', desktop, async (p) => {
+    const { writers } = JSON.parse(await fs.readFile(path.join(DATA, 'writers.json'), 'utf8')), w = writers.find((x) => !x.lore);
+    const says = async (sel) => (await p.locator(sel).allInnerTexts()).join(' ');
+    const old = /writer|who.s up|last seen|active month/i;
+    await open(p, `#/writers?hood=${encodeURIComponent(man.hoods[writers[0].hoods[0][0]])}`); // an old link
+    await p.waitForSelector('.podium');
+    assert(/most observed tags in/i.test(await says('.page-head h1')), 'the ranking, from an old link');
+    let text = await says('header, main');
+    await p.locator('.podium a.sticker').first().click(); await p.waitForSelector('.profile.writer');
+    assert(/[?&]tag=/.test(p.url()), `the address says ${p.url()}`);
+    await p.goto('about:blank'); await open(p, `#/wall?writer=${w.slug}`); await p.waitForSelector('.profile.writer');
+    text += await says('header, main');
+    assert(/Observations[^]*last reported/i.test(text), 'observations, last reported');
+    await p.locator('.wall .tile').first().click(); await p.waitForSelector('#piece[open] .who-row');
+    text += await says('#piece .info');
+    assert(/Detected inscription/.test(text), 'detected inscription');
+    assert(!old.test(text), `still says "${text.match(old)?.[0]}"`);
+  }),
+  run('report a photo: a filled-in GitHub issue, five a day, and nothing behind it moves', desktop, async (p) => {
+    await p.addInitScript(() => { window.sent = []; window.open = (u) => { window.sent.push(u); }; });
+    await open(p); await p.locator('.wall .tile').first().click(); await p.waitForSelector('#piece[open]');
+    const id = new URL(p.url().replace('#/', '')).searchParams.get('p'), at = p.url();
+    const report = p.locator('#piece').getByRole('button', { name: 'Report', exact: true }), go = p.getByRole('button', { name: 'Continue to GitHub' });
+    await report.click(); await p.waitForSelector('.slip[open]');
+    await go.click(); assert(await p.evaluate(() => window.sent.length) === 0, 'a reason is needed');
+    await p.getByLabel('Something else').check(); await go.click();
+    assert(await p.evaluate(() => window.sent.length) === 0, '"Something else" needs words');
+    await p.locator('.slip textarea').fill('rrr & a #hash\nsecond line'); await p.keyboard.press('ArrowRight');
+    await go.click();
+    const url = new URL((await p.evaluate(() => window.sent))[0]);
+    assert(url.origin + url.pathname === 'https://github.com/jeisey/phiti/issues/new' && url.searchParams.get('title') === `Photo report ${id}: Something else`, url.href);
+    assert(url.searchParams.get('body').includes(`#/wall?p=${id}`) && url.searchParams.get('body').endsWith('rrr & a #hash\nsecond line'), url.searchParams.get('body'));
+    await p.keyboard.press('r'); await p.keyboard.press('Escape'); await p.waitForSelector('.slip', { state: 'detached' });
+    assert(p.url() === at && await p.locator('#piece[open]').count() === 1, 'the photo behind the slip moved or closed');
+    for (let i = 1; i < 5; i++) {
+      await report.click(); await p.getByRole('button', { name: 'Start another' }).click();
+      await p.getByLabel('Someone can be recognized').check(); await go.click(); await p.getByRole('button', { name: 'Done' }).click();
+    }
+    await report.click(); await p.locator('.slip', { hasText: 'the limit' }).waitFor();
+    assert(await go.count() === 0 && await p.evaluate(() => window.sent.length) === 5, 'five a day');
+    await p.goBack(); await p.waitForSelector('.slip', { state: 'detached' });
+  }),
+  hasWriters && run('add to a tag: a filled-in GitHub issue with a source', phone, async (p) => {
+    await p.addInitScript(() => { window.open = (u) => { window.sent = u; }; });
+    const { writers } = JSON.parse(await fs.readFile(path.join(DATA, 'writers.json'), 'utf8')), w = writers.find((x) => !x.lore);
+    await open(p, `#/wall?tag=${w.slug}`);
+    await p.getByRole('button', { name: 'Report a wrong name' }).tap(); assert(await p.getByLabel('The name was misread').isChecked(), 'already chosen');
+    await p.getByRole('button', { name: 'Cancel' }).tap(); await p.waitForSelector('.slip', { state: 'detached' });
+    await p.getByRole('button', { name: 'Add what you know' }).tap();
+    const box = await p.locator('.slip').boundingBox(); assert(box.x >= 0 && box.x + box.width <= 375 && box.y >= 0 && box.y + box.height <= 760, 'the slip fits a phone');
+    await p.locator('.slip textarea').fill('It started in 2015.'); await p.locator('.slip input[type=url]').fill('https://example.com/story');
+    await p.getByRole('button', { name: 'Continue to GitHub' }).tap(); await p.waitForFunction(() => window.sent);
+    const q = new URL(await p.evaluate(() => window.sent)).searchParams;
+    assert(q.get('title') === `Tag feedback ${w.name}: Add context or a story` && q.get('body').includes(`tag=${w.slug}`) && q.get('body').includes('https://example.com/story'), `${q}`);
+  }),
+  run('approach: one step from any photo, and Back returns to it', phone, async (p) => {
+    await open(p); await p.locator('.wall .tile').first().tap(); await p.waitForSelector('#piece[open]'); const at = p.url();
+    await p.getByRole('link', { name: 'Approach', exact: true }).tap(); await p.waitForSelector('.about');
+    const seen = () => p.waitForFunction(() => { const t = document.querySelector('#approach')?.getBoundingClientRect().top; return t > 0 && t < innerHeight / 2; }, null, { timeout: 5000 });
+    await seen(); assert(p.url().endsWith('#/about/approach'), p.url());
+    await p.goBack(); await p.waitForSelector('#piece[open]'); assert(p.url() === at, 'back to the photo');
+    await p.goto('about:blank'); await p.goto(`${URL_}#/about/approach`); await seen();
+    await p.locator('#nav [data-view=about]').tap(); await p.waitForFunction(() => scrollY === 0);
+  }),
   hasWriters && run('lore: told with its sources, and only where there is some', desktop, async (p) => {
     const { writers } = JSON.parse(await fs.readFile(path.join(DATA, 'writers.json'), 'utf8'));
     const told = writers.find((w) => w.lore?.meaning) || writers.find((w) => w.lore), plain = writers.find((w) => !w.lore);
@@ -238,7 +323,7 @@ await Promise.all([
     if (!told) return;
     await open(p, '#/writers'); await p.getByRole('button', { name: 'Lore', exact: true }).click();
     assert(await p.locator('.slap, .board tbody tr').count() === Math.min(60, writers.filter((w) => w.lore).length), 'the Lore list has every writer with a story');
-    await p.locator(`a[href$="writer=${told.slug}"]`).first().click();
+    await p.locator(`a[href$="tag=${told.slug}"]`).first().click();
     await p.waitForSelector('.lore .story');
     assert(await p.locator('.lore .story').textContent() === told.lore.story, 'the story');
     assert(await p.locator('.lore .meaning').count() === (told.lore.meaning ? 1 : 0), 'the meaning, if there is one');
@@ -262,9 +347,9 @@ await Promise.all([
     await p.locator('#nav [data-view=trends]').click(); await p.waitForSelector('.chart');
     await p.locator('#nav [data-view=map]').click(); await p.waitForFunction(() => window.__phitiMap?.getLayer('dots'));
   }),
-  run('about: three sections in order, short lines, filters out of the way', phone, async (p) => {
+  run('about: four sections in order, short lines, filters out of the way', phone, async (p) => {
     await open(p); await p.locator('#nav [data-view=about]').tap(); await p.waitForSelector('.about');
-    assert((await p.locator('.about h2').allTextContents()).join('|') === 'Why we made this|How it works|History', 'sections');
+    assert((await p.locator('.about h2').allTextContents()).join('|') === 'Why we made this #|How it works #|Our approach to public data #|History #', 'sections');
     for (const line of await p.locator('.how li span').allTextContents()) assert(line.split(/\s+/).length <= 10, `over ten words: ${line}`);
     assert(await p.locator('#filters').isHidden() && await p.locator('#timeline').isHidden(), 'nothing to filter here');
     assert(await p.locator('.about section:last-child .prose a').count() === 8, 'the history keeps its links');
@@ -277,7 +362,7 @@ await Promise.all([
   run('phone: every filter menu stays open while the keyboard comes and goes', phone, async (p) => {
     await open(p); await p.waitForSelector('.wall .tile');
     const { width, height } = phone.viewport;
-    for (const label of ['Where', 'Dates', 'Writer', 'Style and subject', 'Open or closed']) {
+    for (const label of ['Where', 'Dates', 'Tag', 'Style and subject', 'Open or closed']) {
       const chip = p.locator(`#filters [data-label="${label}"]`);
       if (!await chip.count()) continue;
       await chip.tap(); await p.waitForSelector('.menu');

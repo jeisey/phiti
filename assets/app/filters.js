@@ -29,7 +29,7 @@ function render() {
   const kids = [
     chip('Where', where, whereMenu, { hood: '', area: '', zip: '', at: '' }),
     chip('Dates', dates, dateMenu, { from: null, to: null }),
-    (db.writers.length > 0 || st.writer) && chip('Writer', st.writer && (writerBySlug(st.writer)?.name || st.writer), writerMenu, { writer: '' }),
+    (db.writers.length > 0 || st.writer) && chip('Tag', st.writer && (writerBySlug(st.writer)?.name || st.writer), writerMenu, { writer: '' }),
     (c.scanned > 0 || st.theme.length > 0) && chip('Style and subject', st.theme.map(themeLabel).join(' + '), themeMenu, { theme: [] }),
     chip('Open or closed', { open: 'Still up', closed: 'Closed' }[st.status], statusMenu, { status: '' }),
     st.q && h('span', { class: 'chip-set' }, h('span', { class: 'chip set' }, `“${st.q}”`),
@@ -90,7 +90,7 @@ function writerMenu(el, close) {
     const w = db.writers[i];
     return { label: w.name, n: c, on: st.writer === w.slug, patch: { writer: w.slug }, cls: 'hand' };
   });
-  el.append(...list(items, close, 'Find a writer'));
+  el.append(...list(items, close, 'Find a tag'));
 }
 function themeMenu(el, close) {
   const n = facet('theme'), groups = new Map();

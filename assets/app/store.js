@@ -156,20 +156,23 @@ export function photoURL(r) {
 // ---- filter + route state, mirrored in the URL hash so every view can be linked ----
 
 const EMPTY = { hood: '', area: '', zip: '', at: '', writer: '', theme: [], status: '', q: '', from: null, to: null, sort: 'new', junk: false, p: null };
-export const st = { view: 'wall', ...EMPTY };
+export const st = { view: 'wall', part: '', ...EMPTY }; // part: a section of the About page
 const VIEWS = new Set(['wall', 'map', 'writers', 'trends', 'blackbook', 'about']);
+// The address says "tags" and "tag". Links from before 2027 say "writers" and "writer", as the data and this code still do.
+const SHOWN = { writers: 'tags', writer: 'tag' };
 
 export function readHash() {
   const [path, query = ''] = location.hash.replace(/^#\/?/, '').split('?');
-  const p = new URLSearchParams(query);
-  st.view = VIEWS.has(path) ? path : 'wall';
+  const p = new URLSearchParams(query), [name, part = ''] = path.split('/'), view = name === SHOWN.writers ? 'writers' : name;
+  st.view = VIEWS.has(view) ? view : 'wall';
+  st.part = part;
   // Months outside the records are dropped rather than shown as nonsense.
   const month = (k) => { const m = parseMonth(p.get(k)); return m != null && m >= 0 && m < db.months ? m : null; };
   let from = month('from'), to = month('to');
   if (from != null && to != null && from > to) [from, to] = [to, from];
   Object.assign(st, EMPTY, {
     hood: p.get('hood') || '', area: p.get('area') || '', zip: p.get('zip') || '', at: p.get('at') || '',
-    writer: p.get('writer') || '', theme: (p.get('theme') || '').split(',').filter((id) => db.man.themes.some((t) => t.id === id)),
+    writer: p.get(SHOWN.writer) || p.get('writer') || '', theme: (p.get('theme') || '').split(',').filter((id) => db.man.themes.some((t) => t.id === id)),
     status: ['open', 'closed'].includes(p.get('status')) ? p.get('status') : '', q: p.get('q') || '',
     from, to,
     sort: ['new', 'old', 'best', 'slow'].includes(p.get('sort')) ? p.get('sort') : 'new',
@@ -180,7 +183,7 @@ export function readHash() {
 export function hashFor(patch = {}) {
   const x = { ...st, ...patch };
   const p = new URLSearchParams();
-  for (const k of ['hood', 'area', 'zip', 'at', 'writer', 'status', 'q']) if (x[k]) p.set(k, x[k]);
+  for (const k of ['hood', 'area', 'zip', 'at', 'writer', 'status', 'q']) if (x[k]) p.set(SHOWN[k] || k, x[k]);
   if (x.theme.length) p.set('theme', x.theme.join(','));
   if (x.from != null) p.set('from', monthKey(x.from));
   if (x.to != null) p.set('to', monthKey(x.to));
@@ -188,7 +191,7 @@ export function hashFor(patch = {}) {
   if (x.junk) p.set('junk', 'hide');
   if (x.p) p.set('p', x.p);
   const qs = p.toString();
-  return `#/${x.view}${qs ? `?${qs}` : ''}`;
+  return `#/${SHOWN[x.view] || x.view}${qs ? `?${qs}` : ''}`;
 }
 
 export const CLEAR = { hood: '', area: '', zip: '', at: '', writer: '', theme: [], status: '', q: '', from: null, to: null, junk: false };

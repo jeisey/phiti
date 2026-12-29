@@ -99,8 +99,8 @@ function chrome() {
   }
   const n = saved().length, c = document.getElementById('book-count');
   c.textContent = num(n); c.hidden = !n;
-  document.getElementById('search').placeholder = `Search a street, neighborhood or ${db.writers.length ? 'writer' : 'ZIP code'}`;
-  const names = { wall: st.hood || st.writer || '', map: 'Map', writers: 'Writers', trends: 'Trends', blackbook: 'Blackbook', about: 'About' };
+  document.getElementById('search').placeholder = `Search a street, neighborhood or ${db.writers.length ? 'tag' : 'ZIP code'}`;
+  const names = { wall: st.hood || st.writer || '', map: 'Map', writers: 'Tags', trends: 'Trends', blackbook: 'Blackbook', about: 'About' };
   document.title = names[st.view] ? `${names[st.view]} | phiti` : 'phiti: Philadelphia graffiti explorer';
 }
 
@@ -154,7 +154,7 @@ on('ready', () => {
   chrome(); mount(); foot();
 });
 on('results', () => { if (mounted) { chrome(); if (mounted.name === st.view) mounted.update(res.rows); say(); } });
-on('route', ({ view: changed }) => { closeMenu(); chrome(); if (changed) mount(); });
+on('route', ({ view: changed }) => { closeMenu(); chrome(); if (changed || st.view === 'about') mount(); });
 on('book', chrome);
 on('complete', () => { if (db.failed) toast('Some years did not load. Reload to try again.'); foot(); });
 

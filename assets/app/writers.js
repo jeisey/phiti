@@ -1,16 +1,16 @@
-// Who's up: the All-City ranking. With no filters it is the full-history score;
-// with filters it becomes "who's up here, then", ranked by photos.
+// Most observed tags: the All-City ranking. With no filters it is the full-history score;
+// with filters it becomes "most observed here, then", ranked by photos.
 import { db, st, go, linkTo, rowAt, hasFilters, photoURL, select, writerStats } from './store.js';
 import { h, num, plural, photoAlt, street, showTip, hideTip, toDate } from './ui.js';
 import { sticker, yearAt } from './context.js';
 
-const KEYS = [['score', 'All-City score'], ['ups', 'Ups'], ['spread', 'Spread'], ['run', 'Run'], ['fresh', 'Fresh'], ['lore', 'Lore']];
+const KEYS = [['score', 'All-City score'], ['ups', 'Most observed'], ['spread', 'Spread'], ['run', 'Run'], ['fresh', 'Fresh'], ['lore', 'Lore']];
 const WHY = {
-  score: 'All-City score weighs how often, how widely, how long and how recently a name turns up.',
-  ups: 'Ups: the most photos with the name in them.',
-  spread: 'Spread: the most neighborhoods.',
-  run: 'Run: the most months with at least one new photo.',
-  fresh: 'Fresh: seen most recently.',
+  score: 'All-City score weighs how often, how widely, how long and how recently a tag was reported.',
+  ups: 'Most observed: tags detected in the most photos.',
+  spread: 'Spread: reported in the most neighborhoods.',
+  run: 'Run: the most months with at least one new report.',
+  fresh: 'Fresh: reported most recently.',
   lore: 'Lore: names with a story behind them. Open one to read it.',
 };
 
@@ -26,9 +26,9 @@ export function mount(root) {
     const scope = [st.hood || st.area || (st.zip && `ZIP ${st.zip}`) || (st.at && street(st.at))].filter(Boolean).join('');
     root.replaceChildren(
       h('section', { class: 'page-head' },
-        h('h1', { class: 'tall' }, scope ? `Who's up in ${scope}` : filtered ? "Who's up in this selection" : "Who's up"),
-        h('div', null, h('p', null, 'phiti reads the names on the wall out of every photo it can, then groups the ones that keep coming back. ',
-          filtered ? 'Ranked by photos inside your filters.' : WHY[by]),
+        h('h1', { class: 'tall' }, scope ? `Most observed tags in ${scope}` : filtered ? 'Most observed tags in this selection' : 'Most observed tags'),
+        h('div', null, h('p', null, 'Software detects names in the photos and groups the ones that keep coming back. Each observation is one photo of a name, not proof of who wrote it. ',
+          filtered ? 'Ranked by observations inside your filters.' : WHY[by]),
         // A few photos can never be downloaded, so "done" is 99%.
         h('p', { class: 'fine' }, c.scanned < c.photos * 0.99
           ? `So far ${num(c.scanned)} of ${num(c.photos)} photos have been scanned and ${num(c.attributed)} carry a name we can read. Ranks will move as the rest are read.`
@@ -37,7 +37,7 @@ export function mount(root) {
           h('button', { type: 'button', data: { k }, 'aria-pressed': String(k === by), onclick: () => { by = k; paint(); } }, t))))),
       list.length ? h('section', { class: 'podium' }, list.slice(0, 5).map(({ w, x }, i) => slap(w, x, i))) : h('div', { class: 'empty' }, h('h2', { class: 'tall' }, 'No names yet'),
         h('p', null, 'None of the photos in this selection carry a name we could read.'),
-        h('button', { class: 'btn', type: 'button', onclick: () => go({ hood: '', area: '', zip: '', at: '', q: '', from: null, to: null, theme: [], status: '', writer: '' }) }, 'Show everyone')),
+        h('button', { class: 'btn', type: 'button', onclick: () => go({ hood: '', area: '', zip: '', at: '', q: '', from: null, to: null, theme: [], status: '', writer: '' }) }, 'Show all tags')),
       list.length > 5 && table(list.slice(5, limit), 6, by, filtered),
       list.length > limit && h('p', { class: 'cta' }, h('button', { class: 'btn', type: 'button', onclick: () => { const from = limit - 5; limit += 100; paint(); root.querySelectorAll('.board tbody a')[from]?.focus(); } }, `Show more of ${num(list.length)}`)),
     );
@@ -46,7 +46,7 @@ export function mount(root) {
   return { update(x) { rows = x; paint(); } };
 }
 
-/** A sticker slapped on that writer's best photo. */
+/** A sticker slapped on the best photo of that tag. */
 function slap(w, x, i) {
   const top = (w.top || []).map(([y, r]) => rowAt(y, r)).filter((r) => db.media[r]);
   return h('article', { class: `slap s${i}` },
@@ -58,7 +58,7 @@ function slap(w, x, i) {
 function table(list, start, by, filtered) {
   const max = Math.max(...list.map(({ x }) => x.n), 1), year = (t) => toDate(t).getUTCFullYear();
   return h('div', { class: 'scroll' }, h('table', { class: 'board' },
-    h('thead', null, h('tr', null, ['#', 'Name', 'Year by year', 'Photos', 'Hoods', 'First to last seen', filtered ? null : 'Score'].filter(Boolean).map((t, i) => h('th', { scope: 'col', class: `c${i}` }, t)))),
+    h('thead', null, h('tr', null, ['#', 'Name', 'Year by year', 'Photos', 'Hoods', 'First to last reported', filtered ? null : 'Score'].filter(Boolean).map((t, i) => h('th', { scope: 'col', class: `c${i}` }, t)))),
     h('tbody', null, list.map(({ w, x }, i) => h('tr', null,
       h('td', { class: 'c0' }, start + i),
       h('td', { class: 'c1' }, h('a', { class: 'hand', href: linkTo({ writer: w.slug }) }, w.name), w.lore && by !== 'lore' && h('small', { class: 'has-lore' }, 'Lore')),

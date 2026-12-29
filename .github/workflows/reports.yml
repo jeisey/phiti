@@ -1,0 +1,24 @@
+name: Sort reports
+
+# The site's two forms, "Report" on a photo and "Suggest a change" on a tag, end in an issue here.
+# This labels them, and closes repeats and floods (.github/scripts/sort_reports.py).
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  sort:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - run: python3 .github/scripts/sort_reports.py
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

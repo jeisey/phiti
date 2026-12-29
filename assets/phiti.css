@@ -148,9 +148,13 @@ select.chip option { background: var(--wall); color: var(--ink); }
 .month-pill.on { opacity: 1; }
 
 .intro { position: absolute; top: 0; left: 0; container-type: inline-size; display: flex; flex-direction: column; justify-content: space-between; gap: 12px; padding: 4px 28px 18px 0; }
-.intro h1 { font: 400 20.6cqw/1 var(--tall); text-transform: uppercase; letter-spacing: .008em; margin-top: 0; }
-.intro h1 span { display: block; white-space: nowrap; }
-.intro.flat { position: static; padding: 0 0 16px; }
+.spray { display: block; position: relative; width: calc(102.7cqw * var(--fit, 1)); margin: -2.7cqw 0 0 -2.7cqw; } /* the overspray hangs over the edge, so the digits line up with the photos */
+.spray canvas { display: block; width: 100%; } .spray .mist { position: absolute; inset: 0; height: 100%; }
+.spray.plain { font: 400 46cqw/1 var(--tall); }
+/* The words under the number come through a stencil: a soft edge passes over them once. */
+.what { display: block; white-space: nowrap; font: 400 11.4cqw/1 var(--tall); text-transform: uppercase; letter-spacing: .008em; -webkit-mask: linear-gradient(90deg, #000 45%, transparent 55%) 100% 0 / 230% 100% no-repeat; mask: linear-gradient(90deg, #000 45%, transparent 55%) 100% 0 / 230% 100% no-repeat; transition: -webkit-mask-position .8s ease-out, mask-position .8s ease-out; }
+.told .what { -webkit-mask-position: 0 0; mask-position: 0 0; }
+.intro.flat { position: static; padding: 8px 0 16px; } .flat .what { font-size: 18cqw; }
 .lede { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 12px 32px; font-size: clamp(16px, 2.1cqw, 19px); align-items: end; }
 .doors { display: grid; gap: 4px; justify-items: start; }
 .doors a { font-weight: 600; }
@@ -182,7 +186,7 @@ a.sticker:hover { transform: rotate(0) scale(1.02); }
 .fact dt { font-size: 14px; color: var(--ink-2); }
 .facts-col { display: grid; gap: 10px; align-content: start; }
 .meters { display: grid; gap: 10px; }
-.meters li { display: grid; grid-template-columns: 62px 1fr; gap: 2px 10px; align-items: center; }
+.meters li { display: grid; grid-template-columns: 76px 1fr; gap: 2px 10px; align-items: center; }
 .meters small { grid-column: 2; font-size: 13px; color: var(--ink-2); }
 .meter { height: 10px; background: color-mix(in srgb, var(--red) 18%, var(--wall)); border-radius: 0 4px 4px 0; overflow: hidden; }
 .meter i { display: block; height: 100%; background: var(--red); border-radius: 0 4px 4px 0; }
@@ -244,7 +248,7 @@ a.sticker:hover { transform: rotate(0) scale(1.02); }
 .info h2 { font-size: clamp(64px, 6vw, 96px); padding-right: 48px; }
 .info h2 a { text-decoration: none; } .info h2 a:hover { color: var(--red-ink); }
 .place { font-size: 18px; margin-top: -8px; }
-.who-row { display: grid; gap: 14px; }
+.who-row { display: grid; gap: 14px; } .who-row h3 { font-size: 15px; font-weight: 400; color: var(--ink-2); margin-bottom: -6px; }
 .who-row .sticker { width: min(100%, 270px); }
 .fate { background: var(--paint); color: #131415; padding: 18px 16px 16px; display: grid;
   clip-path: polygon(0 9px, 5% 4px, 14% 8px, 26% 2px, 38% 7px, 52% 3px, 66% 8px, 79% 2px, 90% 6px, 100% 3px, 99% calc(100% - 5px), 88% 100%, 73% calc(100% - 4px), 55% 100%, 40% calc(100% - 5px), 24% 100%, 9% calc(100% - 4px), 1% 100%); }
@@ -254,6 +258,18 @@ a.sticker:hover { transform: rotate(0) scale(1.02); }
 .ticket dt { color: var(--ink-2); }
 .ticket dd { overflow-wrap: anywhere; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* ---- the slip: report a photo, add to a tag ---- */
+.slip { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; overscroll-behavior: contain; padding: 22px 24px 24px; background: var(--wall); color: var(--ink); border: 2px solid var(--ink); border-radius: 6px; box-shadow: var(--shadow); }
+.slip::backdrop { background: rgb(0 0 0 / .6); }
+.slip .shut { position: absolute; top: 10px; right: 10px; width: 42px; height: 42px; }
+.slip h2 { font-size: 60px; padding-right: 48px; margin-bottom: 12px; overflow-wrap: anywhere; outline: none; }
+.slip form { display: grid; gap: 14px; } .slip > .actions { margin-top: 18px; }
+.slip fieldset { border: 0; margin: 0; padding: 0; } .slip legend, .slip .field span { font-weight: 700; padding: 0; margin-bottom: 4px; } .slip .field small { font-weight: 400; font-size: 14px; color: var(--ink-2); }
+.slip fieldset label { display: flex; gap: 10px; align-items: center; min-height: 36px; cursor: pointer; } .slip input[type=radio] { accent-color: var(--red); width: 18px; height: 18px; margin: 0; flex: none; }
+.slip .field { display: grid; } .slip #slip-hint { margin-top: -8px; }
+.slip textarea, .slip input[type=url] { width: 100%; font: inherit; color: inherit; background: var(--wall); border: 1px solid var(--ink-2); border-radius: 4px; padding: 9px 12px; resize: vertical; }
+.btn.go { background: var(--ink); color: var(--wall); } .btn.go:hover { background: var(--red); border-color: var(--red); color: var(--on-red); }
 .more { grid-column: 1 / -1; padding: 28px var(--gut) 60px; display: grid; gap: 30px; }
 .strip h3, .lifeline h3 { font-size: 20px; font-weight: 700; margin-bottom: 10px; display: flex; gap: 10px; align-items: baseline; }
 .strip small, .lifeline small { font-size: 14px; font-weight: 400; color: var(--ink-2); }
@@ -323,6 +339,7 @@ body[data-view=about] #timeline, body[data-view=about] #filters { display: none;
 .about > header { align-items: end; padding-top: 20px; } .about header p { max-width: 60ch; padding-bottom: 8px; }
 .about h1 { font-size: clamp(84px, 10vw, 168px); white-space: nowrap; }
 .about section .tall { font-size: clamp(64px, 6vw, 96px); position: sticky; top: calc(var(--top) + 20px); }
+.anchor { font: 400 .3em/1 var(--sans); vertical-align: .5em; color: var(--ink-2); text-decoration: none; padding: 4px; } .anchor:hover { color: var(--red-ink); }
 .prose { display: grid; gap: 18px; max-width: 64ch; font-size: 18px; line-height: 1.6; text-wrap: pretty; }
 .prose h3 { font-size: 26px; line-height: 1.2; } .prose .dek { margin-top: -14px; color: var(--ink-2); font-size: 16px; }
 .how { display: grid; gap: 16px; } .how h3 { font-size: 20px; } .how ol + h3 { margin-top: 22px; }

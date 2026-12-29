@@ -47,7 +47,7 @@ def real(tmp_path_factory):
 
 
 def build(root, vision=None, out="site"):
-    return build_site.build(root / out, root / "requests", vision or root / "none", as_of=AS_OF, state_path=root / "none.json")
+    return build_site.build(root / out, root / "requests", vision or root / "none", as_of=AS_OF, state_path=root / "none.json", takedowns=root / "takedowns.csv")
 
 
 def assert_round_trip(site, requests_dir):
@@ -308,3 +308,20 @@ def test_a_trial_folder_keeps_every_path_away_from_the_real_data(tmp_path):
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True, cwd=config.ROOT,
                          env={**os.environ, "PHITI_DATA_DIR": str(tmp_path)}).stdout.split()  # fmt: skip
     assert len(out) == 6 and all(p.startswith(str(tmp_path)) for p in out)
+
+
+def test_a_takedown_removes_the_photo_wherever_it_was_used(small):
+    before = build(small)
+    (small / "takedowns.csv").write_text("request_id,note\n1003,someone can be recognized\n,\n", encoding="utf-8")
+    after = build(small, out="less")
+    ids = [i for e in after["years"] for i in build_site.decode_requests(load(small / "less", e["requests"]), after).request_id]
+    assert before["total"] == 7 and ids == [1000, 1002, 1004, 1005, 1006]  # 1001 sent the same photo as 1003
+    assert clean.pack_media(f"{1:032x}") not in "".join(p.read_text(encoding="utf-8") for p in (small / "less").rglob("*.json"))
+    (small / "takedowns.csv").write_text("request_id,note\n999,typo\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="no such request: 999"):
+        build(small, out="less")
+
+
+def test_the_committed_takedowns_name_real_requests():
+    df = store.read_all()
+    assert len(build_site.without_takedowns(df, config.TAKEDOWNS_CSV)) <= len(df)

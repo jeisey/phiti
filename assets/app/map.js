@@ -232,7 +232,7 @@ export function mount(root) {
       const labels = density.ramp.map((_, i) => (i === 0 ? `under ${num(density.cuts[0])}` : i === density.cuts.length ? `${num(density.cuts.at(-1))} or more` : `${num(density.cuts[i - 1])} to ${num(density.cuts[i] - 1)}`));
       legend.replaceChildren(h('p', null, 'Photos per square mile'), h('ul', null, density.ramp.map((c, i) => h('li', null, h('i', { style: { background: c } }), labels[i]))));
     } else legend.replaceChildren(h('ul', null,
-      st.writer ? h('li', null, h('i', { class: 'dot', style: { background: 'var(--red)' } }), 'Where this name was read') : [
+      st.writer ? h('li', null, h('i', { class: 'dot', style: { background: 'var(--red)' } }), 'Where this name was detected') : [
         h('li', null, h('i', { class: 'dot', style: { background: 'var(--red)' } }), 'Still up: request open'), h('li', null, h('i', { class: 'dot', style: { background: 'var(--ink)' } }), 'Closed by the city')]),
     h('p', { class: 'fine' }, 'Zoom in to see the photos.'));
   }
