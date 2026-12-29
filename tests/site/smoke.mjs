@@ -148,6 +148,19 @@ await Promise.all([
     assert(await p.evaluate(() => document.activeElement.dataset.label) === 'Where', 'focus stays on the chip');
     await p.goBack(); await p.waitForFunction(() => scrollY > 20000, null, { timeout: 3000 });
   }),
+  run('scrolling up: the header comes back without moving the page', phone, async (p) => {
+    await open(p, `#/wall?hood=${encodeURIComponent('Fishtown')}`); await p.waitForSelector('.profile.hood');
+    const tops = await p.evaluate(async () => {
+      const frame = () => new Promise((r) => requestAnimationFrame(r)), el = document.querySelector('.profile'), at = async (y) => { scrollTo(0, y); while (scrollY !== y) await frame(); };
+      await at(700); while (!document.querySelector('#top.fold')) await frame();
+      await new Promise((r) => setTimeout(r, 400));
+      await at(600); while (document.querySelector('#top.fold')) await frame();
+      const seen = [], end = performance.now() + 500;
+      while (performance.now() < end) { seen.push(Math.round(el.getBoundingClientRect().top)); await frame(); }
+      return seen;
+    });
+    assert(Math.max(...tops) - Math.min(...tops) <= 1, `the page moved between ${Math.min(...tops)} and ${Math.max(...tops)}`);
+  }),
   run('photo view: messages show inside it, closing leaves no trace in Back', desktop, async (p) => {
     await open(p, '#/trends'); await p.locator('#nav [data-view=wall]').click();
     await p.locator('.wall .tile').nth(1).click(); await p.waitForSelector('#piece[open]');

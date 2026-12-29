@@ -113,8 +113,13 @@ addEventListener('scroll', () => {
   lastY = y;
 }, { passive: true });
 top.addEventListener('focusin', () => top.classList.remove('fold'));
-const fit = () => document.documentElement.style.setProperty('--top', `${top.offsetHeight}px`);
-new ResizeObserver(() => { if (!top.classList.contains('fold')) fit(); }).observe(top);
+/** The page starts below the whole header. While it folds or unfolds its height is not the answer: the page would jump under the finger. */
+const fit = () => {
+  if (top.classList.contains('fold') || top.getAnimations({ subtree: true }).some((a) => a.transitionProperty === 'height')) return;
+  document.documentElement.style.setProperty('--top', `${top.offsetHeight}px`);
+};
+new ResizeObserver(fit).observe(top);
+top.addEventListener('transitionend', fit);
 
 // ---- theme ----
 const themeBtn = document.getElementById('theme'), themeLink = document.getElementById('theme-link'), osDark = matchMedia('(prefers-color-scheme: dark)');
