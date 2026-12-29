@@ -98,6 +98,10 @@ export function mountWall(root, intro) {
       const c = Math.max(4, Math.min(w.cols - 2, Math.round(w.cols * 0.58)));
       intro.style.width = `${c * w.unit - GAP}px`;
       intro.style.height = 'auto';
+      intro.style.setProperty('--fit', 1);
+      // Where a slightly smaller number saves a whole row of the mosaic, take it.
+      const number = intro.querySelector('.spray')?.offsetHeight, over = (intro.offsetHeight + GAP) % w.unit;
+      if (over < number * 0.18) intro.style.setProperty('--fit', 1 - (over + 1) / number);
       const need = Math.max(2, Math.ceil((intro.offsetHeight + GAP) / w.unit));
       intro.style.height = `${need * w.unit - GAP}px`;
       reserve = { cols: c, rows: need };

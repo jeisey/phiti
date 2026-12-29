@@ -1,4 +1,6 @@
-// The About page: why this exists, how it works, and a short history. Plain text, nothing computed.
+// The About page: why this exists, how it works, how we treat the data, and a short history. Plain text, nothing
+// computed. Every section has a link of its own, such as #/about/approach.
+import { st } from './store.js';
 
 // Every line here is meant to stay at ten words or fewer.
 const STEPS = [
@@ -6,7 +8,7 @@ const STEPS = [
   ['We collect it', 'Every morning, we copy new reports from the city.'],
   ['Software reads it', 'Three times a week, software reads names in new photos.'],
   ['Names add up', 'A name counts once it appears in several places.'],
-  ['Writers get ranked', 'The score: how often, how widely, how long, how recently.'],
+  ['Tags get ranked', 'The score: how often, how widely, how long, how recently.'],
   ['Some get lore', 'If a story was published, we tell it with sources.'],
 ];
 const QUIRKS = [
@@ -21,6 +23,8 @@ const QUIRKS = [
 ];
 const list = (tag, items) => `<${tag}>${items.map(([t, d]) => `<li><b>${t}</b><span>${d}</span></li>`).join('')}</${tag}>`;
 
+const head = (id, text) => `<h2 class="tall" id="${id}">${text} <a class="anchor" href="#/about/${id}" aria-label="Link to this section">#</a></h2>`;
+
 const PAGE = `
 <article class="about">
   <header>
@@ -31,7 +35,7 @@ const PAGE = `
   </header>
 
   <section aria-labelledby="why">
-    <h2 class="tall" id="why">Why we made this</h2>
+    ${head('why', 'Why we made this')}
     <div class="prose">
       <p>phiti started as a mini-hackathon on a Friday night. Philadelphians had sent 311 a decade of graffiti photos, each one asking the city to paint over what was in it. We wanted a way to look through them.</p>
       <p>The name is Philadelphia plus graffiti. Say “fee-TEE”.</p>
@@ -39,7 +43,7 @@ const PAGE = `
   </section>
 
   <section aria-labelledby="how">
-    <h2 class="tall" id="how">How it works</h2>
+    ${head('how', 'How it works')}
     <div class="how">
       <h3>From the wall to this site</h3>
       ${list('ol', STEPS)}
@@ -48,8 +52,18 @@ const PAGE = `
     </div>
   </section>
 
+  <section aria-labelledby="approach">
+    ${head('approach', 'Our approach to public data')}
+    <div class="prose">
+      <p>Phiti is an independent cultural and civic data project exploring Philadelphia’s graffiti landscape through publicly available Philly311 records.</p>
+      <p>We use computer vision, text recognition and statistical analysis to organize photographs, identify recurring inscriptions and explore patterns in the City’s published data. Our goal is to make an otherwise difficult-to-explore public dataset accessible and meaningful, whether for historical research, cultural curiosity or understanding urban conditions.</p>
+      <p>Phiti documents names on walls, not the people behind them. An inscription does not establish authorship, identity or unlawful conduct. Counts, rankings and trends describe observations within the available 311 records and should not be interpreted as comprehensive measures of individual activity.</p>
+      <p>Our analysis is independent of the City of Philadelphia and does not represent official findings.</p>
+    </div>
+  </section>
+
   <section aria-labelledby="history">
-    <h2 class="tall" id="history">History</h2>
+    ${head('history', 'History')}
     <div class="prose">
       <h3>Coming to a Wall Near You</h3>
       <p class="dek">Philadelphia graffiti, 1960s–2026</p>
@@ -67,6 +81,17 @@ const PAGE = `
 
 export function mount(root) {
   root.innerHTML = PAGE;
-  for (const a of root.querySelectorAll('a')) Object.assign(a, { target: '_blank', rel: 'noopener' });
-  return { update() {} };
+  for (const a of root.querySelectorAll('a:not(.anchor)')) Object.assign(a, { target: '_blank', rel: 'noopener' });
+  let part = '';
+  return {
+    update() {
+      if (part === st.part) return;
+      part = st.part;
+      // After a frame: the header is shorter on this page, and that decides where a section starts.
+      requestAnimationFrame(() => setTimeout(() => {
+        const at = /^[a-z]+$/.test(part) && root.querySelector(`#${part}`);
+        at ? at.closest('section').scrollIntoView() : scrollTo(0, 0);
+      }));
+    },
+  };
 }

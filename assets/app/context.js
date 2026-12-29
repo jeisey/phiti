@@ -4,15 +4,20 @@ import { db, st, res, loadHoods, halfLife, monthPos, writerStats, hoodName, link
 import { h, s, num, plural, dateShort, street, typical, monthLabel, showTip, hideTip, pct, fitted } from './ui.js';
 import { writerBySlug } from './filters.js';
 import { fate } from './wall.js';
+import { sprayed } from './spray.js';
+import { suggestLore } from './slip.js';
 
+let opening; // made once: the wall is laid out again as years arrive, and the paint must not start over
 export function intro() {
-  const m = db.man;
-  return h('section', { class: 'intro' },
-    h('h1', null, [`${num(m.total)} times someone`, 'asked Philly to', 'paint over it'].map((x) => [h('span', null, x), ' '])),
+  if (opening) return opening;
+  const m = db.man, what = 'graffiti removal requests';
+  const h1 = h('h1', null, h('span', { class: 'sr' }, `${num(m.total)} ${what}`));
+  h1.append(sprayed(num(m.total), () => h1.classList.add('told')), h('span', { class: 'what', 'aria-hidden': 'true' }, what));
+  return opening = h('section', { class: 'intro' }, h1,
     h('div', { class: 'lede' },
-      h('p', null, `Every photo here came with a 311 request to remove graffiti. Half of them were closed within ${Math.ceil(m.median_days)} days. This is what was on the wall.`),
+      h('p', null, `Each one reached 311 with a photo, and this is what was on the wall. Half were closed within ${Math.ceil(m.median_days)} days.`),
       h('p', { class: 'doors' },
-        db.writers.length ? h('a', { href: linkTo({ view: 'writers' }) }, `Who's up: ${plural(db.writers.length, 'writer')}`) : null,
+        db.writers.length ? h('a', { href: linkTo({ view: 'writers' }) }, 'Most observed tags') : null,
         h('a', { href: linkTo({ view: 'map' }) }, 'Watch it spread on the map'),
         h('a', { href: linkTo({ view: 'trends' }) }, 'How long it lasts'))));
 }
@@ -40,33 +45,34 @@ const fact = (value, label) => h('div', { class: 'fact' }, h('dd', null, value),
 function writerProfile(w) {
   const idx = db.writers.indexOf(w), rows = db.writerRows.get(idx) || [];
   const parts = [
-    ['Ups', w.parts.ups, `${plural(w.n, 'photo')}`],
-    ['Spread', w.parts.spread, plural(writerStats(rows).get(idx)?.hoods.size ?? 0, 'neighborhood')],
-    ['Run', w.parts.run, `${plural(w.months, 'active month')}`],
-    ['Fresh', w.parts.fresh, `last seen ${dateShort(minOf(w.last))}`],
+    ['Observed', w.parts.ups, `in ${plural(w.n, 'photo')}`],
+    ['Spread', w.parts.spread, `across ${plural(writerStats(rows).get(idx)?.hoods.size ?? 0, 'neighborhood')}`],
+    ['Run', w.parts.run, `reported in ${plural(w.months, 'month')}`],
+    ['Fresh', w.parts.fresh, `last reported ${dateShort(minOf(w.last))}`],
   ];
   return h('section', { class: 'profile writer' },
     h('div', { class: `lead${w.lore ? ' told' : ''}` },
       sticker(w.name, { tilt: -2, tone: idx % 3 === 1 ? 'blue' : 'red' }),
-      h('p', { class: 'rank' }, h('b', null, `No. ${num(w.rank)}`), ` of ${plural(db.writers.length, 'writer')}`),
-      w.lore && lore(w.lore)),
+      h('p', { class: 'rank' }, h('b', null, `No. ${num(w.rank)}`), ` of ${plural(db.writers.length, 'tag')}. All-City score ${Math.round(w.score)}`),
+      w.lore ? lore(w) : h('button', { class: 'btn', type: 'button', onclick: () => suggestLore(w, 'add') }, 'Add what you know')),
     h('div', { class: 'facts-col' },
-      h('h2', null, `All-City score ${Math.round(w.score)}`),
+      h('h2', null, 'Observations'),
       h('ul', { class: 'meters' }, parts.map(([label, v, note]) => h('li', null,
         h('span', null, label), h('span', { class: 'meter' }, h('i', { style: { width: pct(v) } })), h('small', null, note)))),
       yearBars(w.years),
       w.variants.length > 0 && h('p', { class: 'fine' }, 'Also read as ', w.variants.slice(0, 6).join(', '), '.'),
-      h('p', { class: 'fine' }, 'Names are read off photos by software. ', h('a', { href: issueURL(w) , target: '_blank', rel: 'noopener' }, 'Report a wrong name'), '.')),
+      h('p', { class: 'fine' }, 'Names are read off photos by software. ', h('button', { class: 'link', type: 'button', onclick: () => suggestLore(w, 'misread') }, 'Report a wrong name'))),
     h('div', { class: 'facts-col' },
       miniMap(rows, { hoods: w.hoods.map((x) => x[0]) }),
       h('p', { class: 'chips' }, w.hoods.slice(0, 5).map(([i, n]) => h('a', { class: 'pill', href: linkTo({ hood: hoodName(i), writer: w.slug }) }, hoodName(i), h('small', null, num(n))))),
-      w.with.length > 0 && h('p', { class: 'chips' }, h('span', { class: 'fine' }, 'Often on the same wall as'),
+      w.with.length > 0 && h('p', { class: 'chips' }, h('span', { class: 'fine' }, 'Often in the same photo as'),
         w.with.map(([i]) => h('a', { class: 'pill hand', href: linkTo({ writer: db.writers[i].slug }) }, db.writers[i].name)))));
 }
 
 const MEANING = { firsthand: 'What the name means', reported: 'What the name is said to mean', motif: 'What the image means', community: 'How people read it' };
 /** What has been published about a writer, with its sources. Only names in our dictionary have this. */
-function lore({ story, meaning, aka, sources }) {
+function lore(w) {
+  const { story, meaning, aka, sources } = w.lore;
   const out = (i, ...kids) => h('a', { href: sources[i].u, target: '_blank', rel: 'noopener', 'aria-label': `Source ${i + 1}: ${sources[i].t}` }, kids);
   return h('section', { class: 'lore' },
     h('h2', { class: 'tall' }, 'Lore'),
@@ -75,10 +81,10 @@ function lore({ story, meaning, aka, sources }) {
     aka && h('p', null, 'Also known as ', h('b', null, aka.join(', ')), '.'),
     h('div', { class: 'fine' },
       h('ol', { 'aria-label': 'Sources' }, sources.map(({ t, y }, i) => h('li', null, `${i + 1}. `, out(i, y ? `${t}, ${y}` : t)))),
-      h('p', null, 'Matched by name. Two people can write the same one.')));
+      h('p', null, 'Matched by name. Two people can write the same one.')),
+    h('p', null, h('button', { class: 'btn', type: 'button', onclick: () => suggestLore(w) }, 'Suggest a change')));
 }
 const minOf = (iso) => (Date.parse(`${iso.slice(0, 10)}T00:00:00Z`) - Date.UTC(2014, 0, 1)) / 60000;
-const issueURL = (w) => `https://github.com/jeisey/phiti/issues/new?title=${encodeURIComponent(`Writer name: ${w.name}`)}&body=${encodeURIComponent(`What should "${w.name}" say, or should it be removed?\n\n${location.href}`)}`;
 
 function hoodProfile(name) {
   const rows = res.rows, i = db.man.hoods.indexOf(name);
@@ -91,7 +97,7 @@ function hoodProfile(name) {
         fact(num(rows.filter((r) => db.c[r] === -1).length), 'still open'))),
     h('div', { class: 'facts-col' },
       walls.length > 0 && [h('h2', null, 'Walls that keep getting hit'), wallList(walls)],
-      names.length > 0 && [h('h2', null, "Who's up here"), h('p', { class: 'chips' }, names.map(([w, n]) => h('a', { class: 'pill hand', href: linkTo({ hood: name, writer: db.writers[w].slug }) }, db.writers[w].name, h('small', null, num(n)))))]),
+      names.length > 0 && [h('h2', null, 'Most observed tags here'), h('p', { class: 'chips' }, names.map(([w, n]) => h('a', { class: 'pill hand', href: linkTo({ hood: name, writer: db.writers[w].slug }) }, db.writers[w].name, h('small', null, num(n)))))]),
     h('div', { class: 'facts-col' }, miniMap(rows, { hoods: [i], zoom: i })));
 }
 

@@ -1,4 +1,4 @@
-// One search box: writers, neighborhoods, addresses, styles, or any words read off a wall.
+// One search box: tags, neighborhoods, addresses, styles, or any words read off a wall.
 import { db, go, CLEAR, hoodName } from './store.js';
 import { h, num, street } from './ui.js';
 
@@ -41,7 +41,7 @@ function update() {
   const terms = q.split(/\s+/), c = tallies(), all = (x) => terms.every((t) => x.includes(t));
   const rank = (x) => (x.startsWith(q) ? 0 : 1);
   const push = (group, xs) => xs.forEach((x, i) => items.push({ ...x, group: i ? null : group }));
-  push('Writers', db.writers.filter((w) => w.name.toLowerCase().includes(q)).sort((a, b) => rank(a.name.toLowerCase()) - rank(b.name.toLowerCase()) || a.rank - b.rank)
+  push('Tags', db.writers.filter((w) => w.name.toLowerCase().includes(q)).sort((a, b) => rank(a.name.toLowerCase()) - rank(b.name.toLowerCase()) || a.rank - b.rank)
     .slice(0, 5).map((w) => ({ label: w.name, n: w.n, cls: 'hand', patch: { writer: w.slug } })));
   push('Neighborhoods', db.man.hoods.map((x, i) => ({ label: x, n: c.hd[i], patch: { hood: hoodName(i) } })).filter((x) => x.n && all(x.label.toLowerCase()))
     .sort((a, b) => rank(a.label.toLowerCase()) - rank(b.label.toLowerCase()) || b.n - a.n).slice(0, 4));

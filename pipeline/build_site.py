@@ -107,13 +107,25 @@ def median_days(df: pd.DataFrame) -> float | None:
     return round(float((spread_days(known) * 10).round().median() / 10), 1)
 
 
+def without_takedowns(df: pd.DataFrame, path: Path) -> pd.DataFrame:
+    """The requests less those in data/takedowns.csv. The photo goes, so every request that used it goes too."""
+    if not Path(path).exists():
+        return df
+    listed = pd.read_csv(path, dtype=str, encoding="utf-8-sig", keep_default_na=False).request_id.str.strip()
+    ids = {int(x) for x in listed if x}  # a typo stops the build: a takedown must not fail quietly
+    if unknown := ids - set(df.request_id):
+        raise ValueError(f"{path}: no such request: {', '.join(map(str, sorted(unknown)))}")
+    return df[~df.photo_group.isin(df.photo_group[df.request_id.isin(ids)])].reset_index(drop=True)
+
+
 def build(
     out: Path = config.SITE_DIR, requests_dir: Path = config.REQUESTS_DIR, vision_dir: Path = config.VISION_DIR,
     as_of: pd.Timestamp | None = None, state_path: Path = config.STATE_JSON, lore_dir: Path = config.LORE_DIR,
+    takedowns: Path = config.TAKEDOWNS_CSV,
 ) -> dict:
     """Write the site payload; returns the manifest."""
     out = Path(out)
-    df = store.canonical_order(store.read_all(requests_dir))
+    df = without_takedowns(store.canonical_order(store.read_all(requests_dir)), takedowns)
     hoods = geo.Neighborhoods()
     zip_area = load_zip_area()
     df["_year"] = store.local_year(df.requested_at)

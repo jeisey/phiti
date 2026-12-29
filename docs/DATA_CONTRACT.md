@@ -1,7 +1,7 @@
 # phiti data contract (v1)
 
 One contract, three producers/consumers: `pipeline/` (data engineering), `pipeline/vision/`
-(image scanning + tagger attribution) and the static site (`index.html`, `assets/`).
+(image scanning + grouping the names it detects) and the static site (`index.html`, `assets/`).
 Change this file first, then the code.
 
 ```
@@ -10,8 +10,11 @@ City 311 API ──ingest──▶ data/requests/YYYY.csv ──┐
 Photos ──scan──▶ data/vision/scan/YYYY.jsonl ─────┤
                  data/vision/emb/YYYY.npz    ─────┤
   attribute ──▶  data/vision/writers.json ────────┤
-Published stories ─────▶ data/lore/ ──────────────┘
+Published stories ─────▶ data/lore/ ──────────────┤
+Takedowns ─────────────▶ data/takedowns.csv ──────┘
 ```
+
+A `writer` below is a group of matching names, not a person. The site calls it a tag, and what it counts observations.
 
 ## 1. Canonical requests: `data/requests/YYYY.csv`
 
@@ -48,6 +51,11 @@ upstream stay.
 
 `data/ingest_state.json`: `source`, `rows`, `data_as_of` (last run that changed the data), `last_checked`
 (renewed at least every 20 days by successful runs) and `last_failed` (the same for failing ones).
+
+### Takedowns: `data/takedowns.csv`
+
+Columns `request_id,note`, kept by hand. The build leaves out every request that used the photo of a listed one, so
+it is missing from everything in `site-data/`. An unknown number stops the build.
 
 ## 2. Vision scan: `data/vision/scan/YYYY.jsonl`
 
@@ -169,4 +177,4 @@ GeoJSON FeatureCollection, simplified, 5 dp, property `i` = index in manifest.ho
 * Text that looks like a phone number, email, URL, licence plate or street-number address is scrubbed from `r`.
 * Slurs and hate terms never become writers and are scrubbed from `r`.
 * Common signage ("NO PARKING", "FOR RENT", business names on awnings) is not a writer.
-* `reject` in overrides.csv removes a name everywhere on the next build.
+* `reject` in overrides.csv removes a name everywhere on the next build, and `data/takedowns.csv` a photo.

@@ -99,8 +99,8 @@ function chrome() {
   }
   const n = saved().length, c = document.getElementById('book-count');
   c.textContent = num(n); c.hidden = !n;
-  document.getElementById('search').placeholder = `Search a street, neighborhood or ${db.writers.length ? 'writer' : 'ZIP code'}`;
-  const names = { wall: st.hood || st.writer || '', map: 'Map', writers: 'Writers', trends: 'Trends', blackbook: 'Blackbook', about: 'About' };
+  document.getElementById('search').placeholder = `Search a street, neighborhood or ${db.writers.length ? 'tag' : 'ZIP code'}`;
+  const names = { wall: st.hood || st.writer || '', map: 'Map', writers: 'Tags', trends: 'Trends', blackbook: 'Blackbook', about: 'About' };
   document.title = names[st.view] ? `${names[st.view]} | phiti` : 'phiti: Philadelphia graffiti explorer';
 }
 
@@ -113,8 +113,13 @@ addEventListener('scroll', () => {
   lastY = y;
 }, { passive: true });
 top.addEventListener('focusin', () => top.classList.remove('fold'));
-const fit = () => document.documentElement.style.setProperty('--top', `${top.offsetHeight}px`);
-new ResizeObserver(() => { if (!top.classList.contains('fold')) fit(); }).observe(top);
+/** The page starts below the whole header. While it folds or unfolds its height is not the answer: the page would jump under the finger. */
+const fit = () => {
+  if (top.classList.contains('fold') || top.getAnimations({ subtree: true }).some((a) => a.transitionProperty === 'height')) return;
+  document.documentElement.style.setProperty('--top', `${top.offsetHeight}px`);
+};
+new ResizeObserver(fit).observe(top);
+top.addEventListener('transitionend', fit);
 
 // ---- theme ----
 const themeBtn = document.getElementById('theme'), themeLink = document.getElementById('theme-link'), osDark = matchMedia('(prefers-color-scheme: dark)');
@@ -154,7 +159,7 @@ on('ready', () => {
   chrome(); mount(); foot();
 });
 on('results', () => { if (mounted) { chrome(); if (mounted.name === st.view) mounted.update(res.rows); say(); } });
-on('route', ({ view: changed }) => { closeMenu(); chrome(); if (changed) mount(); });
+on('route', ({ view: changed }) => { closeMenu(); chrome(); if (changed || st.view === 'about') mount(); });
 on('book', chrome);
 on('complete', () => { if (db.failed) toast('Some years did not load. Reload to try again.'); foot(); });
 

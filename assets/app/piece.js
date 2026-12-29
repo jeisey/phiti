@@ -4,6 +4,7 @@ import { h, icon, street, dateLong, timeOf, plural, toast, buff, isoDay } from '
 import { strip, fate } from './wall.js';
 import { sticker, wallLife } from './context.js';
 import { themeLabel } from './filters.js';
+import { reportPhoto } from './slip.js';
 
 const dlg = document.getElementById('piece');
 let current = null, timer = null, cityMedian = null;
@@ -80,7 +81,7 @@ function show() {
   if (r === undefined) {
     if (!db.complete) return; // its year is still loading
     if (db.failed) return toast('That photo did not load. Reload to try again.'); // keep the link
-    toast('That photo is no longer in the city records.');
+    toast('That photo is no longer on phiti.');
     go({ p: null }, { replace: true });
     return;
   }
@@ -124,9 +125,9 @@ function render(r) {
   const info = h('div', { class: 'info' },
     h('h2', { class: 'tall' }, h('a', { href: linkTo({ at: where }) }, street(where))),
     h('p', { class: 'place' }, hood && h('a', { href: linkTo({ hood }) }, hood), db.z[r] >= 0 && `${hood ? ', ' : ''}${db.man.zips[db.z[r]]}`),
-    names.length > 0 && h('div', { class: 'who-row' }, names.map(([w, conf], i) => {
+    names.length > 0 && h('div', { class: 'who-row' }, h('h3', null, names.length > 1 ? 'Detected inscriptions' : 'Detected inscription'), names.map(([w, conf], i) => {
       const x = db.writers[w];
-      return sticker(x.name, { href: linkTo({ writer: x.slug }), tilt: i % 2 ? 1.5 : -1.5, tone: w % 3 === 1 ? 'blue' : 'red', sub: conf >= 75 ? `Read off the photo, ${conf}% sure` : `Maybe. ${conf}% sure` });
+      return sticker(x.name, { href: linkTo({ writer: x.slug }), tilt: i % 2 ? 1.5 : -1.5, tone: w % 3 === 1 ? 'blue' : 'red', sub: conf >= 75 ? `${conf}% sure` : `Maybe. ${conf}% sure` });
     })),
     h('div', { class: `fate${up ? ' up' : ''}`, style: { '--paint': buff(id) } }, outcome(r)),
     h('dl', { class: 'ticket' },
@@ -140,7 +141,9 @@ function render(r) {
       h('button', { class: 'btn save', type: 'button', 'aria-pressed': String(kept), onclick: save }, icon('save', kept), kept ? 'Saved' : 'Save'),
       h('button', { class: 'btn', type: 'button', onclick: share }, 'Copy link'),
       !Number.isNaN(la) && h('a', { class: 'btn', href: hashFor({ view: 'map', p: null, at: where, hood: '', q: '' }) }, 'On the map'),
-      !Number.isNaN(la) && h('a', { class: 'btn', target: '_blank', rel: 'noopener', href: `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${la.toFixed(6)},${lo.toFixed(6)}` }, 'Street View')));
+      !Number.isNaN(la) && h('a', { class: 'btn', target: '_blank', rel: 'noopener', href: `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${la.toFixed(6)},${lo.toFixed(6)}` }, 'Street View'),
+      h('a', { class: 'btn', href: '#/about/approach' }, 'Approach'),
+      h('button', { class: 'btn', type: 'button', onclick: () => reportPhoto(id) }, 'Report')));
 
   // One tile per photo: a photo sent in four times is still one photo.
   const others = history.filter((x) => photoRow(x) === x && x !== photoRow(r)).reverse();
