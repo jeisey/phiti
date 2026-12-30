@@ -360,6 +360,17 @@ body[data-view=about] #timeline, body[data-view=about] #filters { display: none;
 .clock { display: grid; grid-template-columns: 38px repeat(24, minmax(0, 1fr)); gap: 2px; }
 .clock i { height: clamp(16px, 2.3vw, 30px); border-radius: 2px; background: color-mix(in srgb, var(--red) calc(var(--v) * 100%), var(--raise)); }
 .day { font-size: 13px; color: var(--ink-2); align-self: center; } .hr { font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: visible; }
+.part:not(:empty) { border-top: 2px solid var(--ink); margin-bottom: 20px; padding-top: 18px; } .part h2.tall { font-weight: 400; font-size: clamp(64px, 8.4vw, 124px); }
+.chart .zero { stroke: var(--ink-2); } .chart .range { stroke: var(--ink); stroke-width: 1.5; opacity: .55; } .chart .name { font: 600 16px var(--sans); fill: var(--ink); } .chart .up { fill: var(--red); } .chart .dn { fill: var(--blue); }
+.swing + .fine, .fitted + .fine { margin-top: 12px; max-width: 84ch; }
+.key { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: 14px; margin-bottom: 8px; } .key span::before { content: ''; display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 7px; background: var(--k, var(--ink-2)); vertical-align: -1px; }
+.k-rain { --k: var(--blue); } .k-snow { --k: var(--red); }
+.cloud .dots { fill: none; stroke: var(--ink); stroke-width: 4.5; stroke-linecap: round; opacity: .2; } .cloud .rain { stroke: var(--blue); opacity: .5; } .cloud .snow { stroke: var(--red); stroke-width: 7; opacity: .9; }
+.cloud .halo { fill: none; stroke: var(--wall); stroke-width: 8; stroke-linejoin: round; } .cloud .thick { stroke-width: 3; } .ring { fill: none; stroke: var(--ink); stroke-width: 2; }
+.months .col path { fill: var(--ink); } .months .best path { fill: var(--red); } .months .col:hover path { opacity: .75; }
+.echo .line { stroke-width: 2; } .echo .line.snow, .echo .range.snow { stroke: var(--red); } .echo .line.pour, .echo .range.pour { stroke: var(--blue); } .echo .dot { stroke: var(--wall); stroke-width: 2; } .echo .dot.snow { fill: var(--red); } .echo .dot.pour { fill: var(--blue); }
+.records { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 24px 20px; } .records li { display: grid; gap: 8px; align-content: start; } .records b { font-size: clamp(64px, 6.4vw, 96px); }
+.records li > div:not(.shots) { display: grid; font-size: 14px; color: var(--ink-2); } .records strong { font-size: 16px; color: var(--ink); } .shots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px; } .shots .tile { aspect-ratio: 1; } .shots .tile:first-child { grid-column: 1 / -1; }
 .passes { margin-top: 12px; } .passes summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
 .checks { display: grid; gap: 8px; } .checks li { display: grid; grid-template-columns: 54px 1fr; gap: 10px; font-size: 15px; } .checks small { display: block; color: var(--ink-2); font-size: 13px; }
 .checks b { font-size: 14px; } .checks .bad b { color: var(--red-ink); }
@@ -389,7 +400,7 @@ body[data-view=about] #timeline, body[data-view=about] #filters { display: none;
   .about > * { grid-template-columns: minmax(0, 1fr); } .about section .tall { position: static; }
   .sheet { grid-template-columns: minmax(0, 1fr); } .photo { height: auto; min-height: 46dvh; max-height: 72dvh; } .frame img { max-height: 72dvh; }
   .month-pill { bottom: 74px; } #toast { bottom: 76px; }
-  .page-head, .charts { grid-template-columns: minmax(0, 1fr); }
+  .page-head, .charts { grid-template-columns: minmax(0, 1fr); } .records { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .slap, .slap.s1, .slap.s2, .slap.s3, .slap.s4 { grid-column: span 6; } .s0 .flicks img { height: 240px; }
   .board .c2, .board .c4 { display: none; } .board td, .board th { padding-inline: 6px; } .inbar { grid-template-columns: minmax(20px, 70px) 3em; }
   .map-wrap { height: calc(100dvh - var(--top) - 54px); } .map-panel { left: 8px; right: 8px; top: 8px; max-width: none; padding: 8px; grid-template-columns: minmax(0, 1fr) auto; align-items: center; } .map-panel .seg { grid-column: 1 / -1; width: 100%; flex-wrap: nowrap; } .map-panel .seg button { flex: 1; } .play-btn { order: 3; min-height: 38px; } .map-panel .legend ul { display: flex; flex-wrap: wrap; gap: 4px 12px; } .legend .fine { display: none; } .seg button { padding: 7px 9px; font-size: 14px; }

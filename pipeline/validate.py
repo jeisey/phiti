@@ -116,6 +116,19 @@ def run_checks(df: pd.DataFrame, as_of: pd.Timestamp | None = None, hood_names: 
     return out
 
 
+def weather_checks(w: pd.DataFrame, newest_request: pd.Timestamp) -> list[Check]:
+    """Over data/weather/daily.csv. Values were already held to believable ranges when they were read (weather.py)."""
+    days = pd.date_range(config.WEATHER_FROM, w.date.max(), freq="D")
+    twice, holes = int(w.date.duplicated().sum()), len(days) - w.date.nunique()
+    blank = int(w[["high_f", "low_f", "precip_in", "snow_in"]].isna().any(axis=1).sum())
+    behind = (newest_request.tz_convert(config.LOCAL_TZ).tz_localize(None).normalize() - w.date.max()).days
+    return [
+        Check("weather_one_row_per_day", ERROR, twice == 0 and w.date.is_monotonic_increasing, f"{len(w):,} days of weather, each once and in order" if not twice else f"{twice:,} days of weather appear twice"),
+        Check("weather_complete", WARN, (holes + blank) / len(days) <= 0.01, f"{holes + blank:,} of {len(days):,} days lack temperature, rain or snow (up to 1% is fine)"),
+        Check("weather_current", WARN, behind <= config.WEATHER_STALE_DAYS, f"weather is known through {w.date.max():%Y-%m-%d}" + ("" if behind <= config.WEATHER_STALE_DAYS else f", over {config.WEATHER_STALE_DAYS} days behind the newest request")),
+    ]
+
+
 def _clock_check(df: pd.DataFrame) -> Check:
     """Is every quarter in true time, not shifted by 4-5 hours? Two witnesses, see clean.py.
 
