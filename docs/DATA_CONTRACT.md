@@ -6,6 +6,8 @@ Change this file first, then the code.
 
 ```
 City 311 API ──ingest──▶ data/requests/YYYY.csv ──┐
+NOAA ─────────weather──▶ data/weather/daily.csv ──┤
+Census Bureau ─census──▶ data/ref/neighborhood_stats.csv
                                                   ├─build──▶ site-data/   (what the browser loads)
 Photos ──scan──▶ data/vision/scan/YYYY.jsonl ─────┤
                  data/vision/emb/YYYY.npz    ─────┤
@@ -51,6 +53,50 @@ upstream stay.
 
 `data/ingest_state.json`: `source`, `rows`, `data_as_of` (last run that changed the data), `last_checked`
 (renewed at least every 20 days by successful runs) and `last_failed` (the same for failing ones).
+
+### Weather: `data/weather/daily.csv`
+
+One row per calendar day from 2014-01-01, sorted by `date`, which is the **primary key** and joins to the local date
+of `requested_at`. Source: NOAA GHCN-Daily, station `USW00013739` (Philadelphia International Airport), read from
+NOAA's public bucket. No key needed. `python -m pipeline weather` reads the whole history every time.
+
+| column | type | rule |
+|---|---|---|
+| date | YYYY-MM-DD | local calendar day |
+| high_f, low_f | whole °F or empty | NOAA stores tenths of °C converted from whole °F, so rounding gives back what was reported |
+| precip_in | inches (2 dp) or empty | rain and melted snow. A trace counts as 0 |
+| snow_in, snow_depth_in | inches (1 dp) or empty | new snow that day, and snow on the ground |
+| wind_mph, gust_mph | mph (1 dp, whole) or empty | the day's average, and its fastest 5 seconds |
+
+Values that NOAA flags as failing its own quality checks, or outside the believable range in `weather.FIELDS`, are left
+empty and counted. A value we hold is never erased by a blank. A file that covers under 95% of the days we hold, or
+changes over 5% of them, stops the run before anything is written. NOAA's copy trails by a few weeks.
+
+### Neighborhood figures: `data/ref/neighborhood_stats.csv`
+
+One row per name in `data/ref/neighborhoods.geojson` (the **primary key**, same spelling as `neighborhood` above).
+Source: the Census Bureau's American Community Survey, 5-year tables, from its plain summary files. No key needed.
+`python -m pipeline census` takes the newest release, `--year 2024` a given one.
+
+| column | type | rule |
+|---|---|---|
+| neighborhood | string | |
+| period | `2020-2024` | the five years surveyed. One period for the whole file |
+| residents, households | int | |
+| density | int | residents per square mile |
+| median_income | int or empty | dollars a year per household, worked out from the income brackets. 200000 means that or more |
+| poverty_pct | 0–100 (1 dp) or empty | residents below the poverty line |
+| renter_pct, vacant_pct | 0–100 (1 dp) or empty | of occupied homes, of all homes |
+| degree_pct | 0–100 (1 dp) or empty | bachelor's degree or more, of residents aged 25 and over |
+| age_18_34_pct | 0–100 (1 dp) or empty | |
+| white_pct, black_pct, hispanic_pct, asian_pct | 0–100 (1 dp) or empty | of residents. Hispanic residents of any race count only as Hispanic. Not in the site payload |
+
+The Census publishes tracts, and neighborhoods cross tract lines. Each tract is shared out by where its people live, using
+`data/ref/tract_neighborhoods.csv` (`tract,neighborhood,residents_2020,homes_2020`: the 2020 Census counted block by
+block). Counts are shared out and added up first, and percentages and medians worked out after. Shares and medians are
+empty below 1,000 residents or 400 households: parks, the airport, rail yards.
+
+These are estimates from a survey, for one period. The site uses them for every year of photos.
 
 ### Takedowns: `data/takedowns.csv`
 
@@ -113,10 +159,12 @@ Everything the browser loads. Minified JSON (GitHub Pages gzips it). All integer
  "zips":["19102",…],"areas":["Center City",…],"zip_area":[0,…],
  "hoods":["Bella Vista",…],"outcomes":["","Issue Resolved",…],
  "themes":[{"id":"tag","label":"Tag","group":"style"},…],
- "coverage":{…as writers.json…},"files":{"writers":"writers.json?h=…","neighborhoods":"neighborhoods.json?h=…"},
+ "coverage":{…as writers.json…},"files":{"writers":"writers.json?h=…","neighborhoods":"neighborhoods.json?h=…",
+  "weather":"weather.json?h=…","hood_stats":"hood_stats.json?h=…"},
  "quality":{"checks":[{"name":"…","ok":true,"severity":"error|warn","detail":"…"}]}}
 ```
-`vision`/`similar` are omitted for a year with nothing scanned. `?h=` is a content hash for cache busting.
+`vision`/`similar` are omitted for a year with nothing scanned, and `files.weather`/`files.hood_stats` when their CSV
+is missing: the site then leaves those charts out. `?h=` is a content hash for cache busting.
 
 ### `requests/YYYY.json`: columnar, row order = canonical CSV order
 | key | meaning |
@@ -170,6 +218,16 @@ months, fresh = exp(-days since last hit / 365) measured against `data_through`.
 
 ### `neighborhoods.json`
 GeoJSON FeatureCollection, simplified, 5 dp, property `i` = index in manifest.hoods, `name`.
+
+### `weather.json`
+`{"v":1,"n":…,"station":"USW00013739","hi":[…],"lo":[…],"rain":[…],"snow":[…],"gust":[…]}`: one entry per day, where
+position 0 is 2014-01-01, the day zero of `t` in `requests/`. `hi`/`lo` in °F, `rain` in hundredths of an inch, `snow` in
+tenths of an inch, `gust` in mph. `null` when unknown. Loaded only by the Trends page.
+
+### `hood_stats.json`
+`{"v":1,"period":"2020-2024","residents":[…],"density":[…],"income":[…],"poverty":[…],"renters":[…],"vacant":[…],"degree":[…],"young":[…]}`:
+one entry per name in `manifest.hoods`, in that order, as whole numbers. `null` where too few people live to say.
+Loaded only by the Trends page.
 
 ## 5. Privacy and safety rules (enforced in code, tested)
 

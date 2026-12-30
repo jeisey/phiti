@@ -31,6 +31,7 @@ const PAGE = `
     <h1 class="tall">About phiti</h1>
     <p>Photos and records from <a href="https://www.opendataphilly.org/datasets/311-service-and-information-requests/">Philly311</a>.
       Neighborhood boundaries by Abaca Labs, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
+      Weather by <a href="https://registry.opendata.aws/noaa-ghcn/">NOAA</a>, neighborhood figures by the <a href="https://www.census.gov/programs-surveys/acs">US Census Bureau</a>.
       Made by Jesse &amp; Daniel. <a href="https://github.com/jeisey/phiti">Source on GitHub</a>.</p>
   </header>
 

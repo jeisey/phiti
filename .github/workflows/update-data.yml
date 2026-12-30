@@ -56,6 +56,11 @@ jobs:
           if [ "$ACCEPT_LOSSES" = true ]; then flags+=(--accept-losses); fi
           python -m pipeline ingest "${flags[@]}"
 
+      # An extra: when NOAA is down the photos still go out, with the weather already held.
+      - name: Weather
+        continue-on-error: true
+        run: python -m pipeline weather
+
       # Old data is reported here but fails the run only at the very end, so that whatever did
       # arrive is still published.
       - name: Validate
@@ -66,7 +71,7 @@ jobs:
 
       - name: Commit
         id: commit
-        run: .github/scripts/commit_data.sh "Update data" data/requests data/ingest_state.json
+        run: .github/scripts/commit_data.sh "Update data" data/requests data/weather data/ingest_state.json
 
       - name: Check freshness
         run: python -m pipeline validate --only-freshness

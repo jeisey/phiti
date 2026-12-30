@@ -1,4 +1,4 @@
-"""python -m pipeline <migrate|ingest|validate|build|all|diagnose|heartbeat>"""
+"""python -m pipeline <migrate|ingest|weather|census|validate|build|all|diagnose|heartbeat>"""
 
 from __future__ import annotations
 
@@ -9,8 +9,9 @@ import sys
 from dataclasses import asdict
 from pathlib import Path
 
-from . import build_site, ingest, migrate_legacy, store, validate
+from . import build_site, census, config, geo, ingest, migrate_legacy, store, validate, weather
 from .carto import CartoError
+from .download import DownloadError
 
 
 def _summary(text: str) -> None:
@@ -46,13 +47,28 @@ def _flat(v) -> str:
     return f"{v:,}" if isinstance(v, int) else str(v)
 
 
+def cmd_weather(a) -> int:
+    print("\n".join(f"{k.replace('_', ' '):<16} {_flat(v)}" for k, v in asdict(weather.run()).items()))
+    return 0
+
+
+def cmd_census(a) -> int:
+    print("\n".join(f"{k.replace('_', ' '):<24} {_flat(v)}" for k, v in asdict(census.run(a.year)).items()))
+    return 0
+
+
 def cmd_heartbeat(a) -> int:
     print("left a sign of life" if ingest.heartbeat() else "not due yet")
     return 0
 
 
 def cmd_validate(a) -> int:
-    checks = validate.run_checks(store.read_all())
+    held = store.read_all()
+    checks = validate.run_checks(held)
+    if config.WEATHER_CSV.exists():
+        checks += validate.weather_checks(weather.read(), held.requested_at.max())
+    if config.HOOD_STATS_CSV.exists():
+        checks += validate.stats_checks(census.read(), geo.Neighborhoods().names, held.requested_at.max())
     if a.only_freshness:
         checks = [c for c in checks if c.name == validate.FRESHNESS]
     print(validate.format_checks(checks))
@@ -81,7 +97,13 @@ def cmd_diagnose(a) -> int:
 
 
 def cmd_all(a) -> int:
-    return cmd_ingest(a) or cmd_validate(a) or cmd_build(a)
+    if failed := cmd_ingest(a):
+        return failed
+    try:
+        cmd_weather(a)
+    except (DownloadError, weather.WeatherError) as e:  # the photos matter more: go on with the weather we hold
+        print(f"warning: no new weather. {e}", file=sys.stderr)
+    return cmd_validate(a) or cmd_build(a)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -98,7 +120,7 @@ def main(argv: list[str] | None = None) -> int:
         s.add_argument("--only-freshness", action="store_true", help="check nothing but the age of the newest request")
 
     def build_args(s):
-        s.add_argument("--out", type=Path, default=build_site.config.SITE_DIR)
+        s.add_argument("--out", type=Path, default=config.SITE_DIR)
 
     s = sub.add_parser("migrate", help="one-off: rebuild data/requests from the old graffiti.csv in git history")
     for name in migrate_legacy.SOURCES:
@@ -107,13 +129,18 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("ingest", help="update data/requests from the city's API")
     ingest_args(s)
     s.set_defaults(run=cmd_ingest)
+    s = sub.add_parser("weather", help="update data/weather from NOAA")
+    s.set_defaults(run=cmd_weather)
+    s = sub.add_parser("census", help="update the neighborhood figures from the newest American Community Survey")
+    s.add_argument("--year", type=int, help="last year of the five to take, instead of the newest published")
+    s.set_defaults(run=cmd_census)
     s = sub.add_parser("validate", help="run the data-quality checks; nonzero exit if an error-level check fails")
     validate_args(s)
     s.set_defaults(run=cmd_validate)
     s = sub.add_parser("build", help="write site-data/")
     build_args(s)
     s.set_defaults(run=cmd_build)
-    s = sub.add_parser("all", help="ingest, validate, build")
+    s = sub.add_parser("all", help="ingest, weather, validate, build")
     for f in (ingest_args, validate_args, build_args):
         f(s)
     s.set_defaults(run=cmd_all)
@@ -126,7 +153,7 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     try:
         return a.run(a)
-    except (CartoError, ingest.ClockError, ingest.SuspectData, store.ShrinkError) as e:
+    except (CartoError, ingest.ClockError, ingest.SuspectData, store.ShrinkError, DownloadError, weather.WeatherError, census.CensusError) as e:
         if os.environ.get("GITHUB_ACTIONS"):
             print(f"::error title={type(e).__name__}::{str(e).splitlines()[0]}", file=sys.stderr)
         print(f"{type(e).__name__}: {e}", file=sys.stderr)

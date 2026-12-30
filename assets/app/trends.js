@@ -1,16 +1,29 @@
 // Trends: how long graffiti lasts, where it goes up, when people report it. Everything follows the filters.
 // Open requests are always counted in "how long": the city closes the easy ones first, so leaving
 // the open ones out would make every recent year look fast.
-import { db, st, linkTo, halfLife, select, lastSolidMonth, gaps, hoodName, hasFilters } from './store.js';
-import { h, s, num, pct, plural, typical, showTip, hideTip, street, monthLabel, fitted } from './ui.js';
+import { db, st, linkTo, halfLife, select, lastSolidMonth, gaps, hoodName, hasFilters, loadExtra } from './store.js';
+import { h, s, num, pct, plural, typical, showTip, hideTip, street, monthLabel, fitted, reduced } from './ui.js';
 import { topWalls, wallList } from './context.js';
+import { weather } from './trends-weather.js';
+import { neighborhoods } from './trends-hoods.js';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const hour = (x) => (x % 24 === 0 ? 'midnight' : x === 12 ? 'noon' : `${x % 12} ${x < 12 ? 'am' : 'pm'}`);
 
 export function mount(root) {
+  let turn = 0; // answers to an earlier choice of filters are thrown away
+  /** A part of the page that needs a file of its own. It appears once that is in, and not at all without it. */
+  const part = (name, build) => {
+    const box = h('div', { class: `part ${name}` }), mine = turn;
+    if (db.complete) loadExtra(name).then((data) => {
+      const x = mine === turn && data && build(data, { card });
+      if (x) box.replaceChildren(h('header', { class: 'page-head' }, h('h2', { class: 'tall' }, x.title), h('div', null, h('p', null, x.text), h('p', { class: 'fine' }, x.source))), h('div', { class: 'charts' }, x.cards.filter(Boolean)));
+    });
+    return box;
+  };
   return {
     update(rows) {
+      turn++;
       if (!rows.length) { root.replaceChildren(h('div', { class: 'empty' }, h('h2', { class: 'tall' }, 'Nothing to chart'), h('p', null, 'No photos match these filters.'))); return; }
       const known = rows.filter((r) => db.c[r] >= 0).map((r) => db.c[r]).sort((a, b) => a - b);
       const half = halfLife(rows), scope = st.hood || st.area || (st.at && street(st.at)) || '';
@@ -18,7 +31,7 @@ export function mount(root) {
       root.replaceChildren(
         h('section', { class: 'page-head' },
           h('h1', { class: 'tall' }, `${scope ? `${scope}: ` : ''}${half != null ? `half closed in ${typical(half)}` : 'over half still open'}`),
-          h('div', null, h('p', null, `Based on ${plural(rows.length, 'photo')}${hasFilters() ? ' matching your filters' : ''}. Use the filters or the drips above to change what is counted.`), gapNote())),
+          h('div', null, h('p', null, `Based on ${plural(rows.length, 'photo')}${hasFilters() ? ' matching your filters' : ''}. Use the filters or the drips above to change what is counted.`), gapNote(), jump())),
         h('div', { class: 'charts' },
           known.length > 20 && card('How long it stays up', `Share of requests still open, by days since the report. ${counted(rows, open)}`, fitted((w) => survival(known, open, half, w)), 'wide'),
           card('Where it goes up', 'Photos by neighborhood', hoodBars(rows)),
@@ -26,11 +39,19 @@ export function mount(root) {
           card('When people report it', 'Photos by day and hour, Philadelphia time', clock(rows), 'wide'),
           card('Is the city getting faster?', 'Days until half of the requests were closed, by year reported', speed(rows)),
           card('Heating up, cooling off', changeNote(), change()),
-          db.man.coverage?.scanned > 0 && db.man.themes.length > 0 && card('What is on the wall', 'Share of scanned photos', themes(rows)),
-          card('How sound is the data?', 'Checks that run on every update', quality())));
+          db.man.coverage?.scanned > 0 && db.man.themes.length > 0 && card('What is on the wall', 'Share of scanned photos', themes(rows))),
+        part('weather', weather),
+        part('hood_stats', neighborhoods),
+        h('div', { class: 'charts' }, card('How sound is the data?', 'Checks that run on every update', quality(), 'wide')));
     },
     destroy: hideTip,
   };
+}
+
+/** Down the page to a part that has a file of its own. */
+function jump() {
+  const parts = [['weather', 'Weather'], ['hood_stats', 'Neighborhoods']].filter(([k]) => db.man.files?.[k]);
+  return parts.length > 0 && h('p', { class: 'jump' }, 'Jump to ', parts.map(([k, label]) => h('button', { class: 'btn', type: 'button', onclick: () => document.querySelector(`.part.${k}`)?.scrollIntoView({ behavior: reduced.matches ? 'auto' : 'smooth' }) }, label)));
 }
 
 const card = (title, sub, body, cls = '') => body && h('section', { class: `card ${cls}` }, h('h2', null, title), sub && h('p', { class: 'sub' }, sub), body);

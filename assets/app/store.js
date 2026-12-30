@@ -360,6 +360,12 @@ export async function similar(r) {
   return n.map(([yy, row]) => rowAt(yy, row));
 }
 
+/** One of the extra files behind the Trends page (weather, neighborhood figures). Null when the build had none, or it fails to load. */
+const extras = new Map();
+export function loadExtra(name) {
+  if (!extras.has(name)) extras.set(name, db.man.files?.[name] ? getJSON(db.man.files[name]).catch((e) => { console.warn(e.message); extras.delete(name); return null; }) : Promise.resolve(null));
+  return extras.get(name);
+}
 export const loadHoods = async () => (db.hoodGeo ||= await getJSON(db.man.files?.neighborhoods || 'neighborhoods.json'));
 
 /**

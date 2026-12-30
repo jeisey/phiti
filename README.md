@@ -15,7 +15,7 @@ A mini-hackathon on a Friday night. Philadelphians had sent 311 a decade of graf
 | **Wall** | Every photo in one endless mosaic. Filter by neighborhood, address, dates, tag, style, or whether it is still up. |
 | **Map** | Every photo as a dot. Replay the years, switch to heat or neighborhoods, or zoom in until the dots become the photos. |
 | **Tags** | The most observed tags: names software detected in the photos, ranked by All-City score. Each has a page: where it was reported, when, and next to which others. Some have **lore**: what has been published about the name, with sources. |
-| **Trends** | How long graffiti lasts, which walls keep getting hit, when people report it, which neighborhoods are heating up. Charts follow your filters. |
+| **Trends** | How long graffiti lasts, which walls keep getting hit, when people report it, which neighborhoods are heating up. Also whether bad weather keeps people from reporting, and what income has to do with who reports and who waits. Charts follow your filters. |
 | **Blackbook** | Photos you save, kept in your browser. |
 | **About** | Why this exists, how it works, [our approach to public data](https://jeisey.github.io/phiti/#/about/approach), and a short history of Philadelphia graffiti. |
 
@@ -29,6 +29,8 @@ No server and no build step. GitHub Pages serves plain files; scheduled GitHub A
 
 ```
 City 311 API ─ingest─▶ data/requests/*.csv ─┐
+NOAA ───────weather──▶ data/weather/ ───────┤
+Census ─────census───▶ data/ref/ ───────────┤
                                             ├─build─▶ site-data/*.json ─▶ index.html + assets/app
 311 photos ───scan───▶ data/vision/ ────────┤
 Published stories ───▶ data/lore/ ──────────┘
@@ -59,6 +61,14 @@ python -m pipeline all
 
 Add `--full` to re-pull the city's whole history instead of only what changed. The run checks the data before it builds the site and stops if something is wrong, for example if the city has published nothing for weeks. `python -m pipeline all --allow-stale` builds anyway.
 
+Weather comes along with every run. Census figures come out once a year, and [a workflow](.github/workflows/update-census.yml) fetches them each February and March. By hand:
+
+```bash
+python -m pipeline census
+```
+
+Neither source needs a key. If one is down, the site keeps the figures it has.
+
 Only requests with a photo are kept. From March to November 2026 the city published almost none, in any 311 category, so those months are nearly empty here although people kept reporting graffiti.
 
 ## About the names
@@ -88,5 +98,7 @@ A takedown removes the photo from the site, along with every request that used i
 * Design and development: Jesse and Daniel, from a Friday-night mini-hackathon.
 * Records and photos: [Philly311](https://www.opendataphilly.org/datasets/311-service-and-information-requests/) via OpenDataPhilly.
 * Neighborhood boundaries: Abaca Labs, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+* Weather: [NOAA GHCN-Daily](https://registry.opendata.aws/noaa-ghcn/), Philadelphia International Airport.
+* Income, age and housing: US Census Bureau, [American Community Survey](https://www.census.gov/programs-surveys/acs) 5-year estimates.
 * Map: [MapLibre GL JS](https://maplibre.org/) with [OpenStreetMap](https://www.openstreetmap.org/copyright) tiles.
 * Type: Six Caps, Sedgwick Ave Display and Public Sans, all under the SIL Open Font License.

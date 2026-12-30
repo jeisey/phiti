@@ -14,10 +14,13 @@ REQUESTS_DIR = DATA / "requests"
 REF_DIR = ROOT / "data" / "ref"
 VISION_DIR = DATA / "vision"
 LORE_DIR = ROOT / "data" / "lore"
+WEATHER_CSV = DATA / "weather" / "daily.csv"
 TAKEDOWNS_CSV = ROOT / "data" / "takedowns.csv"
 SITE_DIR = DATA / "site-data" if _TRIAL else ROOT / "site-data"
 ZIP_AREA_CSV = REF_DIR / "zip_area.csv"
 HOODS_GEOJSON = REF_DIR / "neighborhoods.geojson"
+HOOD_STATS_CSV = REF_DIR / "neighborhood_stats.csv"
+TRACT_HOODS_CSV = REF_DIR / "tract_neighborhoods.csv"
 STATE_JSON = DATA / "ingest_state.json"
 
 LOCAL_TZ = "America/New_York"
@@ -75,6 +78,18 @@ MAX_LOST_SHARE = 0.05       # stop if more held closed requests than this would 
 MIN_RECHECKED = 200         # stop if at least this many ids were asked for and most did not come back
 OLD_FEED_DAYS = 3           # upstream's newest request trailing ours by more than this: an old copy
 HEARTBEAT_DAYS = 20         # GitHub stops scheduled jobs after 60 days without a commit
+
+# --- weather -------------------------------------------------------------------------------------
+# NOAA's GHCN-Daily for Philadelphia International Airport, from the public bucket NOAA itself fills. No key.
+WEATHER_STATION = "USW00013739"
+WEATHER_URL = f"https://noaa-ghcn-pds.s3.amazonaws.com/csv.gz/by_station/{WEATHER_STATION}.csv.gz"
+WEATHER_FROM = "2014-01-01"  # the site counts days from here (build_site.EPOCH)
+WEATHER_MIN_KEPT = 0.95      # stop if the file covers fewer of the days we hold than this
+WEATHER_MAX_REVISED = 0.05   # stop if it changes more of them than this: NOAA revises days, not years
+WEATHER_STALE_DAYS = 60      # NOAA's copy runs a few weeks behind; warn when it trails the requests by more
+
+# --- census --------------------------------------------------------------------------------------
+STATS_MIN_RESIDENTS, STATS_MIN_HOUSEHOLDS = 1000, 400  # fewer than either: no shares or medians (parks, airports, rail yards)
 
 # --- validation thresholds -----------------------------------------------------------------------
 STALE_AFTER_DAYS = 14       # newest request older than this: worth a warning

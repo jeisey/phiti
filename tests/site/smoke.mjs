@@ -211,9 +211,33 @@ await Promise.all([
     const all = await read('#/trends'); await p.goto('about:blank');
     assert(await read('#/trends?from=2025-01') === all, 'the comparison changed with the dates');
     if (man.data_through > '2026-12') {
-      assert(/almost no photos from Feb 2026 to Nov 2026/.test(await p.locator('.page-head').textContent()), 'say that the city stopped publishing photos');
+      assert(/almost no photos from Feb 2026 to Nov 2026/.test(await p.locator('.page-head').first().textContent()), 'say that the city stopped publishing photos');
       assert(!/2026/.test((await p.locator('.card', { hasText: 'Heating up' }).textContent()).replace('Jan 2026', '')), 'compare full years, not the hole in the feed');
     }
+  }),
+  man.files.weather && run('trends: weather and income sections are drawn, and follow the filters', desktop, async (p) => {
+    await open(p, '#/trends'); await p.waitForSelector('.part.weather .swing'); await p.waitForSelector('.part.hood_stats .twins');
+    const words = await p.locator('.part').allTextContents();
+    assert(words.length === 2 && !/NaN|undefined|Infinity|null/.test(words.join()), 'a figure is missing');
+    assert(/How sound is the data/.test(await p.locator('.charts').last().textContent()), 'the checks close the page');
+    await p.getByRole('button', { name: 'Neighborhoods' }).click(); // the jump link
+    await p.waitForFunction(() => { const t = document.querySelector('.part.hood_stats').getBoundingClientRect().top; return t > -10 && t < innerHeight / 2; }, null, { timeout: 5000 });
+    await p.goto('about:blank'); await open(p, '#/trends?hood=Byberry'); await p.waitForSelector('.part.hood_stats .twins');
+    assert(await p.locator('.part.weather .swing').count() === 0, 'too few photos to say anything about the weather');
+  }),
+  man.files.weather && run('trends: the two maps point at the same place, and a click opens it', desktop, async (p) => {
+    const { features } = JSON.parse(await fs.readFile(path.join(DATA, 'neighborhoods.json'), 'utf8')), nth = features.findIndex((f) => f.properties.name === 'Fishtown');
+    await open(p, '#/trends'); await p.waitForSelector('.twins path');
+    const shape = p.locator('.twins svg').first().locator('path').nth(nth);
+    await shape.hover(); assert(/Fishtown.*median income/.test(await p.locator('.tip').textContent()), 'figures on hover');
+    assert(await p.locator('.twins path.lit').count() === 2, 'found on both maps');
+    await shape.click(); await p.waitForSelector('.profile.hood');
+    assert(p.url().endsWith('?hood=Fishtown'), p.url());
+  }),
+  man.files.weather && run('weather or Census figures missing: Trends still works without them', phone, async (p) => {
+    await p.route('**/weather.json*', (r) => r.fulfill({ status: 503 })); await p.route('**/hood_stats.json*', (r) => r.fulfill({ status: 503 }));
+    await open(p, '#/trends'); await p.waitForSelector('.chart .line');
+    assert(await p.locator('.card').count() >= 6 && await p.locator('.part .chart').count() === 0, 'the other charts stay');
   }),
   run('broken links: bad months, unknown styles, script in a field', desktop, async (p) => {
     await open(p, '#/wall?from=2013-05&to=2020-13&theme=nope&q=%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E');
