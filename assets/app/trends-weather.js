@@ -71,11 +71,12 @@ export function weather(w, { card }) {
   if (sum < 300 || x.days.length < 200) return null;
   const kinds = KINDS.map(([id, label, note, is]) => ({ id, label, note, ...effect(x, x.days.filter((d) => known(w, d) && is(w, d))) })).filter((k) => k.enough);
   const of = Object.fromEntries(kinds.map((k) => [k.id, k])), sure = (k) => k && k.by + k.give < 0;
-  const cold = sure(of.freeze), others = [sure(of.snow) && `an inch of snow ${pct(-of.snow.by)} fewer`, sure(of.pour) && `an inch of rain ${pct(-of.pour.by)} fewer`].filter(Boolean).join(', ');
+  const cold = sure(of.freeze), list = (ids) => ids.filter((id) => sure(of[id])).map((id, i) => `${i ? of[id].label.toLowerCase() : of[id].label} ${i ? '' : 'means '}${pct(-of[id].by)} fewer`).join(', ');
+  const others = list(cold ? ['snow', 'pour'] : ['snow', 'pour', 'wind', 'heat']);
   return {
-    title: cold ? 'The cold keeps people in' : 'Rain or shine',
-    text: cold ? `When it never gets above freezing, 311 gets ${pct(-of.freeze.by)} fewer graffiti photos than usual.${others && ` ${others.replace(/^a/, 'A').replace(/ (\d+%)/, ' means $1')}.`}`
-      : 'With these filters, no kind of bad weather clearly changes how many photos people send.',
+    title: cold ? 'The cold keeps people in' : others ? 'Bad weather keeps some people in' : 'Rain or shine',
+    text: cold ? `When it never gets above freezing, 311 gets ${pct(-of.freeze.by)} fewer graffiti photos than usual.${others && ` ${others}.`}`
+      : others ? `${others} graffiti photos than usual. With these filters, the cold makes no clear difference.` : 'With these filters, no kind of bad weather clearly changes how many photos people send.',
     source: ['Weather is NOAA’s daily record for Philadelphia International Airport', `, through ${dateShort((w.n - 1) * DAY)}.`].join(''),
     cards: [
       kinds.length > 2 && card('Do people report in bad weather?', 'Photos per day compared with usual: the same weekday in the four weeks before and after', [fitted((W) => swing(kinds, W)), fine(x)], 'wide'),
@@ -91,19 +92,18 @@ const fine = (x) => h('p', { class: 'fine' }, `A day can count in more than one 
 
 /** Diverging bars around "a usual day". */
 function swing(kinds, W) {
-  const ROW = 46, T = 26, small = W < 620, L = small ? 0 : 250, R = 8, H = T + kinds.length * (small ? 62 : ROW) + 6, step = small ? 62 : ROW;
-  const reach = Math.min(1, Math.max(0.2, ...kinds.map((k) => Math.abs(k.by) + Math.min(k.give, 0.3))) + 0.08);
-  const pos = Math.min(reach, Math.max(0.12, ...kinds.map((k) => k.by + k.give)) + 0.06);
-  const x = (v) => L + ((Math.max(-reach, Math.min(pos, v)) + reach) / (reach + pos)) * (W - L - R);
+  const small = W < 620, step = small ? 78 : 46, T = 26, L = small ? 0 : 250, H = T + kinds.length * step + 6, LABEL = 52; // room for a figure at either end
+  const low = Math.max(0.1, ...kinds.map((k) => k.give - k.by)), high = Math.max(0.02, ...kinds.map((k) => k.by + k.give));
+  const x = (v) => L + LABEL + ((v + low) / (low + high)) * (W - L - 2 * LABEL);
   const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart swing', role: 'img', 'aria-label': kinds.map((k) => `${k.label}: ${signed(k.by)}`).join(', ') },
     s('line', { class: 'zero', x1: x(0), x2: x(0), y1: T - 6, y2: H }), s('text', { class: 'tick', x: x(0), y: 12, 'text-anchor': 'middle' }, 'A usual day'));
   kinds.forEach((k, i) => {
-    const y = T + i * step, mid = y + (small ? 40 : step / 2), a = Math.min(x(0), x(k.by)), wide = Math.abs(x(k.by) - x(0)), left = k.by < 0;
+    const y = T + i * step, mid = y + (small ? 53 : step / 2), a = Math.min(x(0), x(k.by)), wide = Math.abs(x(k.by) - x(0)), left = k.by < 0;
     const lo = x(k.by - k.give), hi = x(k.by + k.give), end = left ? Math.min(a, lo) - 8 : Math.max(a + wide, hi) + 8;
     const g = s('g', { class: 'swing-row' }, s('rect', { x: 0, y, width: W, height: step, fill: 'transparent' }),
-      s('text', { class: 'name', x: 0, y: small ? y + 18 : mid - 2 }, k.label), s('text', { class: 'tick', x: small ? W : 0, y: small ? y + 18 : mid + 15, 'text-anchor': small ? 'end' : 'start' }, k.note),
+      s('text', { class: 'name', x: 0, y: small ? y + 18 : mid - 2 }, k.label), s('text', { class: 'tick', x: 0, y: small ? y + 34 : mid + 15 }, k.note),
       s('path', { class: left ? 'dn' : 'up', d: cap(x(0), x(k.by), mid - 9, 18) }), s('line', { class: 'range', x1: lo, x2: hi, y1: mid, y2: mid }),
-      s('text', { class: 'note', x: Math.max(end, 40), y: mid + 5, 'text-anchor': left ? 'end' : 'start' }, signed(k.by)));
+      s('text', { class: 'note', x: end, y: mid + 5, 'text-anchor': left ? 'end' : 'start' }, signed(k.by)));
     g.addEventListener('pointermove', (e) => showTip(e.clientX, e.clientY, h('strong', null, `${signed(k.by)} on ${plural(k.days, 'day')}`), `${(k.n / k.days).toFixed(1)} photos a day, where ${(k.e / k.days).toFixed(1)} is usual`, `Between ${signed(k.by - k.give)} and ${signed(k.by + k.give)}, allowing for chance`));
     g.addEventListener('pointerleave', hideTip);
     svg.append(g);
@@ -130,7 +130,7 @@ function cloud(x, W) {
   for (let t = t0; t < t1; t += 5) { const b = days.filter((d) => w.hi[d] >= t && w.hi[d] < t + 5); if (b.length >= 8) bins.push([t + 2.5, b.reduce((n, d) => n + count[d], 0) / b.length]); }
   const ring = s('circle', { class: 'ring', r: 6, visibility: 'hidden' });
   const ticks = [0, 5, 10, 20, 40, 60, 80, 120, 160, 240].filter((v) => v <= top && (v === 0 || Y(0) - Y(v) > 16));
-  const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart cloud', role: 'img', 'aria-label': `Average photos a day by high temperature: ${bins.map(([t, n]) => `around ${Math.round(t)} degrees, ${n.toFixed(0)}`).join('; ')}` },
+  const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart cloud', style: `--dot: ${W < 620 ? 3 : 4.5}px`, role: 'img', 'aria-label': `Average photos a day by high temperature: ${bins.map(([t, n]) => `around ${Math.round(t)} degrees, ${n.toFixed(0)}`).join('; ')}` },
     ticks.map((v) => [s('line', { class: 'grid', x1: L, x2: W - R, y1: Y(v), y2: Y(v) }), s('text', { class: 'tick', x: L - 8, y: Y(v) + 4, 'text-anchor': 'end' }, v)]),
     Array.from({ length: (t1 - t0) / 10 + 1 }, (_, i) => t0 + i * 10).filter((t) => W > 520 || (t / 10) % 2 === 0).map((t) => s('text', { class: 'tick', x: X(t), y: H - 20, 'text-anchor': 'middle' }, `${t}°`)),
     s('text', { class: 'tick', x: (L + W - R) / 2, y: H - 3, 'text-anchor': 'middle' }, 'High temperature that day'),
@@ -191,8 +191,8 @@ function echo(x, card) {
     return { id, label, k, steps, later };
   }).filter((q) => q.steps.every((e) => e.enough));
   if (storms.length < 2) return null;
-  const say = (q) => (Math.abs(q.later.by) < q.later.give ? 'back to about usual' : `${pct(Math.abs(q.later.by))} ${q.later.by < 0 ? 'below' : 'above'} usual`);
-  return card('Do they catch up after a storm?', `Over the week after an inch of snow, reports run ${say(storms[0])}. After an inch of rain, ${say(storms[1])}.`,
+  const say = (q) => (Math.abs(q.later.by) < q.later.give ? 'at about the usual level' : `${pct(Math.abs(q.later.by))} ${q.later.by < 0 ? 'below' : 'above'} usual`);
+  return card('Do they catch up after a storm?', `Over the week after an inch of snow, reports run ${say(storms[0])}. After an inch of rain, they run ${say(storms[1])}.`,
     [h('p', { class: 'key' }, h('span', { class: 'k-snow' }, 'Snow'), h('span', { class: 'k-rain' }, 'Rain')), fitted((W) => echoChart(storms, W))]);
 }
 function echoChart(storms, W) {

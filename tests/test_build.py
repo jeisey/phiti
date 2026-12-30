@@ -211,10 +211,20 @@ def test_hashes_in_the_manifest_match_the_files(small):
     fake(small, small / "vision")
     m = build(small, small / "vision")
     refs = [v for e in m["years"] for v in e.values() if isinstance(v, str)] + list(m["files"].values())
-    assert len(refs) == 8
+    assert len(refs) == 10
     for r in refs:
         name, h = r.split("?h=")
         assert hashlib.sha256((small / "site" / name).read_bytes()).hexdigest().startswith(h)
+
+
+def test_without_weather_or_census_figures(small):
+    """Both are extras: the site leaves their charts out and everything else still builds."""
+    m = build(small)
+    assert set(m["files"]) == {"writers", "neighborhoods", "weather", "hood_stats"}
+    none = dict(weather_csv=small / "none.csv", hood_stats=small / "none.csv")
+    bare = build_site.build(out=small / "bare", requests_dir=small / "requests", vision_dir=small / "novision", as_of=AS_OF, state_path=small / "none.json", **none)
+    assert set(bare["files"]) == {"writers", "neighborhoods"}
+    assert not (small / "bare" / "weather.json").exists() and not any(c["name"].startswith(("weather", "census")) for c in bare["quality"]["checks"])
 
 
 def test_fixture_generator_refuses_the_repository(capsys):

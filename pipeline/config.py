@@ -19,6 +19,8 @@ TAKEDOWNS_CSV = ROOT / "data" / "takedowns.csv"
 SITE_DIR = DATA / "site-data" if _TRIAL else ROOT / "site-data"
 ZIP_AREA_CSV = REF_DIR / "zip_area.csv"
 HOODS_GEOJSON = REF_DIR / "neighborhoods.geojson"
+HOOD_STATS_CSV = REF_DIR / "neighborhood_stats.csv"
+TRACT_HOODS_CSV = REF_DIR / "tract_neighborhoods.csv"
 STATE_JSON = DATA / "ingest_state.json"
 
 LOCAL_TZ = "America/New_York"
@@ -85,6 +87,9 @@ WEATHER_FROM = "2014-01-01"  # the site counts days from here (build_site.EPOCH)
 WEATHER_MIN_KEPT = 0.95      # stop if the file covers fewer of the days we hold than this
 WEATHER_MAX_REVISED = 0.05   # stop if it changes more of them than this: NOAA revises days, not years
 WEATHER_STALE_DAYS = 60      # NOAA's copy runs a few weeks behind; warn when it trails the requests by more
+
+# --- census --------------------------------------------------------------------------------------
+STATS_MIN_RESIDENTS, STATS_MIN_HOUSEHOLDS = 1000, 400  # fewer than either: no shares or medians (parks, airports, rail yards)
 
 # --- validation thresholds -----------------------------------------------------------------------
 STALE_AFTER_DAYS = 14       # newest request older than this: worth a warning

@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from . import clean, config, geo, store, validate, weather
+from . import census, clean, config, geo, store, validate, weather
 from .lore import Lore
 from .migrate_legacy import load_zip_area
 from .site_vision import VisionData
@@ -122,6 +122,7 @@ def build(
     out: Path = config.SITE_DIR, requests_dir: Path = config.REQUESTS_DIR, vision_dir: Path = config.VISION_DIR,
     as_of: pd.Timestamp | None = None, state_path: Path = config.STATE_JSON, lore_dir: Path = config.LORE_DIR,
     takedowns: Path = config.TAKEDOWNS_CSV, weather_csv: Path = config.WEATHER_CSV,
+    hood_stats: Path = config.HOOD_STATS_CSV,
 ) -> dict:
     """Write the site payload; returns the manifest."""
     out = Path(out)
@@ -172,6 +173,10 @@ def build(
         daily = weather.read(weather_csv)
         extras["weather"] = put("weather.json", weather.site_payload(daily))
         checks += validate.weather_checks(daily, data_through)
+    if Path(hood_stats).exists():
+        stats = census.read(hood_stats)
+        extras["hood_stats"] = put("hood_stats.json", census.site_payload(stats, hoods.names))
+        checks += validate.stats_checks(stats, hoods.names, data_through)
     is_open = df.status == "open"
     state = json.loads(Path(state_path).read_text()) if Path(state_path).exists() else {}
     stamps = [t for t in (state.get("data_as_of"), vision.generated) if t]

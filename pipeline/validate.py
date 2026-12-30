@@ -129,6 +129,20 @@ def weather_checks(w: pd.DataFrame, newest_request: pd.Timestamp) -> list[Check]
     ]
 
 
+def stats_checks(stats: pd.DataFrame, hood_names: list[str], newest_request: pd.Timestamp) -> list[Check]:
+    """Over data/ref/neighborhood_stats.csv."""
+    odd = sorted(set(stats.neighborhood) ^ set(hood_names)) + sorted(stats.neighborhood[stats.neighborhood.duplicated()])
+    shares = stats.filter(like="_pct")
+    wild = int((~(shares.isna() | ((shares >= 0) & (shares <= 100)))).any(axis=1).sum() + (~(stats.median_income.isna() | stats.median_income.between(5_000, 200_000))).sum())
+    people, year = int(stats.residents.sum()), int(stats.period.iloc[0][-4:])
+    known = stats.residents[stats.median_income.notna()].sum() / max(people, 1)
+    return [
+        Check("census_covers_neighborhoods", ERROR, not odd, "every neighborhood on the map has census figures" if not odd else f"map and census figures disagree on {len(odd)} neighborhoods (for example {odd[0]})"),
+        Check("census_plausible", ERROR, bool(not wild and 1_300_000 < people < 1_900_000 and known > 0.95), f"{people:,} residents, {known:.1%} of them in neighborhoods with enough people to describe" + (f"; {wild} neighborhoods have impossible values" if wild else "")),
+        Check("census_current", WARN, newest_request.year - year <= 3, f"figures are from {stats.period.iloc[0]}" + ("" if newest_request.year - year <= 3 else "; a newer release is out")),
+    ]
+
+
 def _clock_check(df: pd.DataFrame) -> Check:
     """Is every quarter in true time, not shifted by 4-5 hours? Two witnesses, see clean.py.
 
